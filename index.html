@@ -1,77 +1,443 @@
 <!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141d20">
-  <title>Апекс — пошаговая гонка</title>
-  <link rel="stylesheet" href="src/style.css">
-  <link rel="stylesheet" href="src/menu.css">
-</head>
-<body class="menu-active">
-  <header class="topbar" id="game-header" inert>
-    <div class="brand"><span class="brand-icon">A<span>↗</span></span><div><strong>АПЕКС</strong><small>ПОШАГОВАЯ ГОНКА</small></div></div>
-    <div class="track-title"><i></i><div><span id="track-name">Лесное кольцо</span><small>Ты и 3 соперника · 1 круг</small></div></div>
-    <div class="top-actions"><button id="sound" class="subtle sound-button" aria-label="Выключить звук" title="Выключить звук" aria-pressed="true">♫</button><button id="help" class="subtle" aria-label="Как играть">? <span>Как играть</span></button><button id="menu-toggle" class="subtle menu-toggle" title="Главное меню (Esc)" aria-haspopup="dialog" aria-controls="main-menu">☰ <span>Меню</span></button></div>
-  </header>
-  <main id="game-content" inert>
-    <section class="race-view" aria-label="Гоночная трасса">
-      <canvas id="race" aria-label="Синяя машина на лесной трассе. Зелёная линия показывает следующий манёвр."></canvas>
-      <div id="boot" class="boot"><span class="eyebrow">ЛЕСНОЕ КОЛЬЦО</span><h2>Готовим машины к старту…</h2><p>Три соперника. Один круг. Каждый манёвр имеет значение.</p><span class="boot-line"></span></div>
-      <div class="track-hud"><div class="tag">ГОНКА С БОТАМИ</div><h1>Думай на поворот вперёд.</h1><p id="hint">Все едут одновременно. Выбери манёвр и сделай ход.</p></div>
-      <section class="race-order" aria-label="Позиции в гонке"><div class="order-title">ТВОЯ ПОЗИЦИЯ <strong id="position">1 / 4</strong></div><ol id="standings"></ol><p id="race-status" aria-live="polite">3 бота · общий ход</p></section>
-      <div class="view-tools"><button id="camera" class="glass" title="Обзор трассы (M)">⊞ <span>Вся трасса</span></button></div>
-      <section id="turn-review" class="turn-review" aria-label="Итог последнего хода" aria-live="polite" hidden><div class="review-heading"><span id="review-title">ИТОГ ХОДА</span><strong id="review-speed"></strong></div><ul id="review-events"></ul></section>
-      <div class="surface-pill"><span id="surface-dot"></span><span id="surface">Асфальт · хорошее сцепление</span></div>
-      <div class="map-box"><canvas id="minimap" width="180" height="150" aria-label="Карта трассы"></canvas><div><span id="map-name">ЛЕСНОЕ КОЛЬЦО</span> <span id="progress">0%</span></div></div>
-      <div class="legend"><span class="line green"></span>1: манёвр <span class="line cyan"></span>2: накат прямо <span class="line amber"></span>трава</div>
-      <div id="finish" class="finish" hidden><span class="eyebrow" id="finish-course">ФИНИШ · ЛЕСНОЕ КОЛЬЦО</span><h2>Круг пройден!</h2><p><strong id="result-turns"></strong> ходов</p><div id="result-note"></div><button id="again" class="primary">Повторить гонку ↗</button><button id="finish-menu" class="menu-secondary">Выбрать трассу ↗</button></div>
-    </section>
-    <aside class="dashboard">
-      <div class="turn-line"><span class="eyebrow" id="phase">ПЛАНИРОВАНИЕ</span><span class="live-dot"></span></div>
-      <div class="turn-title">Ход <span id="turn">1</span><span class="lap">КРУГ 1 / 1</span></div>
-      <div class="speed"><div><strong id="speed">0</strong><span>км/ч</span></div><small>ТЕКУЩАЯ СКОРОСТЬ</small><div class="speed-meter"><span id="speed-bar"></span></div></div>
-      <div class="record"><span>Лучший круг</span><strong id="best">—</strong></div>
-      <div class="control-group"><div class="group-title"><h2>Газ / тормоз</h2><span>↑ ↓</span></div><div id="throttle" class="choices" role="group" aria-label="Газ и тормоз"></div><p id="throttle-label" class="selected-label"></p></div>
-      <div class="control-group"><div class="group-title"><h2>Руль</h2><span>← →</span></div><div id="steering" class="choices" role="group" aria-label="Поворот руля"></div><p id="steering-label" class="selected-label"></p></div>
-      <div class="forecast"><div class="forecast-head"><span class="eyebrow">1 · ВЫБРАННЫЙ МАНЁВР</span><span>1,2 сек</span></div><div class="forecast-stats"><div><strong id="distance">0</strong><span>метров</span></div><div><strong id="next-speed">0</strong><span>км/ч на выходе</span></div></div><p id="risk">Траектория на асфальте</p><div class="continuation"><span>2 · БЕЗ ГАЗА, РУЛЬ ПРЯМО</span><strong id="second-forecast"></strong></div></div>
-      <button id="commit" class="primary">Конец хода <span>ПРОБЕЛ ↗</span></button>
-      <div class="bottom-actions"><span id="completed">Сделано ходов: 0</span><button id="restart" title="Начать заново (R)">↻ Заново</button></div>
-    </aside>
-  </main>
-  <dialog id="main-menu" class="main-menu" open aria-labelledby="menu-title" aria-describedby="menu-summary">
-    <div class="menu-shell">
-      <div class="menu-top"><span class="menu-wordmark">A↗ <span>ПОШАГОВАЯ ГОНКА</span></span><span class="menu-edition" id="menu-edition">ТРИ ТРАССЫ / ОДИН ПОБЕДИТЕЛЬ</span></div>
-      <div class="menu-grid">
-        <section class="menu-intro">
-          <span class="eyebrow">ТЫ. ТРИ СОПЕРНИКА. ОДИН КРУГ.</span>
-          <h1 id="menu-title">АПЕКС<span aria-hidden="true">↗</span></h1>
-          <p class="menu-lead">Думай на поворот вперёд.</p>
-          <p id="menu-summary" class="menu-summary">Выбирай газ, тормоз и руль.<br>Все четыре машины едут одновременно.</p>
-          <div class="course-picker"><div class="course-picker-heading"><span class="eyebrow">ВЫБОР ТРАССЫ</span><span id="course-change-note" hidden>Смена трассы — новый заезд</span></div><div id="course-selector" class="course-selector" role="group" aria-label="Выбор трассы"></div></div>
-          <nav class="menu-actions" aria-label="Главное меню">
-            <button id="menu-start" class="primary menu-start" disabled aria-describedby="menu-status" autofocus>Готовим трассу… <span aria-hidden="true">↗</span></button>
-            <button id="menu-new" class="menu-secondary" hidden>Новая гонка <span aria-hidden="true">↻</span></button>
-            <div class="menu-options"><button id="menu-help" class="menu-secondary">Как играть <span aria-hidden="true">?</span></button><button id="menu-sound" class="menu-secondary menu-sound" aria-label="Звук" aria-pressed="true"><span>Звук</span><strong id="menu-sound-state">ВКЛ</strong></button></div>
-          </nav>
-          <p id="menu-status" class="menu-status" role="status" aria-live="polite" data-state="loading">Готовим трассу и машины…</p>
-          <button id="menu-retry" class="menu-secondary" hidden>Повторить загрузку ↻</button>
-        </section>
-        <section class="menu-track" id="menu-track" aria-label="Лесное кольцо">
-          <div class="menu-track-heading"><span class="eyebrow" id="menu-course-label">ТРАССА 01 · СБАЛАНСИРОВАННАЯ</span><span class="menu-track-number" id="menu-course-number" aria-hidden="true">01</span><h2 id="menu-course-name">Лесное кольцо</h2><p id="menu-course-description">Асфальт. Лес. Решающий поворот.</p></div>
-          <svg id="menu-map" viewBox="280 100 1090 1310" role="img" aria-label="Схема трассы Лесное кольцо">
-            <defs><path id="menu-course" d="M400 850 C370 650 350 400 410 320 S540 200 630 200 L940 200 Q1140 210 1180 340 T1200 550 Q1170 690 1040 690 T820 610 Q690 630 700 750 T870 930 Q960 980 1110 980 T1260 1140 Q1280 1290 1100 1300 T780 1310 Q600 1290 520 1190 T410 1030 Z"/></defs>
-            <use href="#menu-course" class="menu-course-shoulder"/><use href="#menu-course" class="menu-course-road"/><use href="#menu-course" class="menu-course-line"/>
-            <path class="menu-start-line" d="M368 850 L432 845"/><circle id="menu-grid-marker" cx="400" cy="822" r="19" class="menu-grid-marker"/><circle cx="400" cy="822" r="7" class="menu-grid-center"/>
-          </svg>
-          <div class="menu-track-details"><span><strong>4</strong> машины</span><span><strong>1</strong> круг</span><span><strong id="menu-course-distance">1,3</strong> км</span></div>
-          <p class="menu-course-tip" id="menu-course-tip"></p>
-        </section>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#141d20" />
+    <title>Next Apex — turn-based racing</title>
+    <link rel="stylesheet" href="src/style.css" />
+    <link rel="stylesheet" href="src/menu.css" />
+  </head>
+  <!-- Static text is the English fallback; src/i18n.js fills every data-i18n* node on load and on switch. -->
+  <body class="menu-active">
+    <header class="topbar" id="game-header" inert>
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">A<span>↗</span></span>
+        <div><strong>Next Apex</strong><small data-i18n="brand.subtitle">TURN-BASED RACING</small></div>
       </div>
-      <div class="menu-footer"><span id="menu-best">Твой первый заезд начинается здесь.</span><span class="menu-shortcuts"><span><kbd>↑ ↓</kbd> газ и тормоз</span><span><kbd>← →</kbd> руль</span><span><kbd>Esc</kbd> меню</span></span></div>
-    </div>
-  </dialog>
-  <dialog id="help-dialog"><button class="close" id="close-help" aria-label="Закрыть">×</button><span class="eyebrow">БЫСТРО ЕХАТЬ ЛЕГКО</span><h2>А что будет после поворота?</h2><p>Выбери <b>газ или тормоз</b> и <b>поворот руля</b> одновременно. Яркий пунктир с цифрой <b>1</b> показывает выбранный манёвр. Полупрозрачная линия с цифрой <b>2</b> — ещё 1,2 секунды, если отпустить газ и поставить руль прямо. На асфальте скорость сохранится, на траве — снизится. <b>Это ориентир, второй ход выбираешь заново. Оба прогноза не учитывают будущие манёвры соперников.</b> Контакт может изменить траекторию и снизить скорость.</p><p>Каждый ход — <b>1,2 секунды</b>. Скорость сохраняется. На высокой скорости дуга становится шире: тормози до поворота.</p><p>Три бота выбирают газ и руль по тем же правилам. Все четыре машины едут одновременно после «Конца хода». Место определяется по пройденным створам и порядку пересечения финиша.</p><p>Трава замедляет машину и снижает сцепление. Продолжай управлять, чтобы вернуться на асфальт. Проезжай контрольные створы по порядку, следуя стрелкам трассы.</p><div class="help-keys">↑ ↓ газ / тормоз · ← → руль<br>Пробел — ход · M — обзор · R — заново</div><button id="lets-race" class="primary">Поехали ↗</button></dialog>
-  <script type="module" src="src/main.mjs"></script>
-</body>
+      <div class="track-title">
+        <i></i>
+        <div>
+          <span id="track-name">Forest Ring</span
+          ><small id="topbar-field">You vs 3 rivals · 1 lap · normal difficulty</small>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button
+          id="sound"
+          class="subtle sound-button"
+          aria-label="Turn sound off"
+          title="Turn sound off"
+          aria-pressed="true"
+        >
+          ♫</button
+        ><button id="help" class="subtle" data-i18n-attr="aria-label:help.open">
+          ? <span data-i18n="help.open">How to play</span></button
+        ><button
+          id="menu-toggle"
+          class="subtle menu-toggle"
+          title="Main menu (Esc)"
+          data-i18n-attr="title:menu.open"
+          aria-haspopup="dialog"
+          aria-controls="main-menu"
+        >
+          ☰ <span data-i18n="menu.short">Menu</span>
+        </button>
+      </div>
+    </header>
+    <main id="game-content" inert>
+      <section class="race-view" aria-label="Race track" data-i18n-attr="aria-label:race.view">
+        <canvas
+          id="race"
+          aria-label="Blue car on the “Forest Ring” track. The green line shows the next move."
+        ></canvas>
+        <div id="boot" class="boot">
+          <span class="eyebrow" id="boot-course">FOREST RING</span>
+          <h2 data-i18n="boot.title">Getting the cars to the grid…</h2>
+          <p id="boot-text">Three rivals. One lap. Every move matters.</p>
+          <span class="boot-line"></span>
+        </div>
+        <div class="track-hud">
+          <div class="tag" data-i18n="hud.tag">RACE AGAINST BOTS</div>
+          <h1 data-i18n="tagline">Think one corner ahead.</h1>
+          <p id="hint">1 — selected move. 2 — then no throttle, wheel straight.</p>
+        </div>
+        <section class="race-order" aria-label="Race positions" data-i18n-attr="aria-label:order.label">
+          <div class="order-title">
+            <span data-i18n="order.title">YOUR POSITION</span> <strong id="position">1 / 4</strong>
+          </div>
+          <ol id="standings"></ol>
+          <p id="race-status" aria-live="polite">3 bots · shared turn</p>
+        </section>
+        <div class="view-tools">
+          <button
+            id="camera"
+            class="glass"
+            title="Track overview (M)"
+            data-i18n-attr="title:camera.title"
+            aria-pressed="false"
+          >
+            <span aria-hidden="true" id="camera-icon">⊞</span> <span id="camera-label">Full track</span>
+          </button>
+        </div>
+        <section
+          id="turn-review"
+          class="turn-review"
+          aria-label="Last turn recap"
+          data-i18n-attr="aria-label:review.label"
+          aria-live="polite"
+          hidden
+        >
+          <div class="review-heading">
+            <span id="review-title">TURN RECAP</span><strong id="review-speed"></strong>
+          </div>
+          <ul id="review-events"></ul>
+        </section>
+        <div class="surface-pill">
+          <span id="surface-dot"></span><span id="surface">Asphalt · good grip</span>
+        </div>
+        <div class="map-box">
+          <canvas
+            id="minimap"
+            width="180"
+            height="150"
+            aria-label="Track map"
+            data-i18n-attr="aria-label:map.label"
+          ></canvas>
+          <div><span id="map-name">FOREST RING</span> <span id="progress">0%</span></div>
+        </div>
+        <div class="legend">
+          <span class="legend-item"
+            ><span class="line green"></span><span data-i18n="legend.first">1: move</span></span
+          ><span class="legend-item"
+            ><span class="line cyan"></span><span data-i18n="legend.second">2: coast straight</span></span
+          ><span class="legend-item"
+            ><span class="line amber"></span><span data-i18n="legend.grass">grass</span></span
+          ><span class="legend-item"
+            ><span class="line red"></span><span data-i18n="legend.wall">guardrail</span></span
+          >
+        </div>
+        <div id="finish" class="finish" hidden>
+          <span class="eyebrow" id="finish-course">FINISH · FOREST RING</span>
+          <h2 id="finish-title" data-i18n="finish.title">Race complete!</h2>
+          <p class="finish-result">
+            <strong id="result-turns"></strong> <span id="result-turns-word"></span>
+          </p>
+          <span id="result-record" class="finish-record" data-i18n="finish.record" hidden>NEW RECORD</span>
+          <div id="result-note"></div>
+          <button id="again" class="primary" data-i18n="finish.again">Race again ↗</button
+          ><button id="finish-menu" class="menu-secondary" data-i18n="finish.menu">Choose a track ↗</button>
+        </div>
+      </section>
+      <aside class="dashboard">
+        <div class="turn-line">
+          <span class="eyebrow" id="phase">PLANNING</span><span class="live-dot"></span>
+        </div>
+        <div class="turn-title">
+          <span data-i18n="dash.turn">Turn</span> <span id="turn">1</span
+          ><span class="lap" id="lap">LAP 1 / 1</span>
+        </div>
+        <div class="speed">
+          <div><strong id="speed">0</strong><span data-i18n="unit.kmh">km/h</span></div>
+          <small data-i18n="dash.speed">CURRENT SPEED</small>
+          <div class="speed-meter"><span id="speed-bar"></span></div>
+        </div>
+        <div class="record">
+          <span data-i18n="dash.best">Record</span
+          ><span class="record-value"
+            ><strong id="best">—</strong><span id="ghost-gap" class="ghost-gap" hidden></span
+          ></span>
+        </div>
+        <div class="control-group">
+          <div class="group-title">
+            <h2 data-i18n="controls.throttle">Throttle / brake</h2>
+            <span aria-hidden="true">↑ ↓</span>
+          </div>
+          <div
+            id="throttle"
+            class="choices"
+            role="group"
+            aria-label="Throttle and brake"
+            data-i18n-attr="aria-label:controls.throttleGroup"
+          ></div>
+          <p id="throttle-label" class="selected-label"></p>
+        </div>
+        <div class="control-group">
+          <div class="group-title">
+            <h2 data-i18n="controls.steering">Steering</h2>
+            <span aria-hidden="true">← →</span>
+          </div>
+          <div
+            id="steering"
+            class="choices"
+            role="group"
+            aria-label="Steering"
+            data-i18n-attr="aria-label:controls.steeringGroup"
+          ></div>
+          <p id="steering-label" class="selected-label"></p>
+        </div>
+        <div class="forecast">
+          <div class="forecast-head">
+            <span class="eyebrow" data-i18n="forecast.head">1 · SELECTED MOVE</span
+            ><span data-i18n="forecast.duration">1.2 s</span>
+          </div>
+          <div class="forecast-stats">
+            <div><strong id="distance">0</strong><span data-i18n="forecast.meters">meters</span></div>
+            <div><strong id="next-speed">0</strong><span data-i18n="forecast.exit">km/h at exit</span></div>
+          </div>
+          <p id="risk">Line stays on asphalt</p>
+          <div class="continuation">
+            <span data-i18n="forecast.second">2 · NO THROTTLE, WHEEL STRAIGHT</span
+            ><strong id="second-forecast"></strong>
+          </div>
+        </div>
+        <button id="commit" class="primary">
+          <span id="commit-label">End turn</span> <span id="commit-key">SPACE ↗</span>
+        </button>
+        <div class="bottom-actions">
+          <span id="completed">0 turns taken</span
+          ><button
+            id="restart"
+            title="Restart (R)"
+            data-i18n-attr="title:restart.title"
+            data-i18n="restart.label"
+          >
+            ↻ Restart
+          </button>
+        </div>
+      </aside>
+    </main>
+    <dialog
+      id="main-menu"
+      class="main-menu"
+      open
+      aria-labelledby="menu-title"
+      aria-describedby="menu-summary"
+    >
+      <div class="menu-shell">
+        <div class="menu-top">
+          <span class="menu-wordmark"
+            ><span class="menu-wordmark-icon" aria-hidden="true">A↗</span
+            ><span class="menu-wordmark-text"
+              ><strong>Next Apex</strong><span data-i18n="brand.subtitle">TURN-BASED RACING</span></span
+            ></span
+          ><span class="menu-edition" id="menu-edition" data-i18n="menu.edition"
+            >THREE TRACKS / ONE WINNER</span
+          >
+        </div>
+        <div class="menu-grid">
+          <section class="menu-intro">
+            <span class="eyebrow" id="menu-eyebrow">YOU. THREE RIVALS. ONE LAP.</span>
+            <h1 id="menu-title" class="menu-title">
+              <span class="menu-title-next">Next</span> <span class="menu-title-apex">Apex</span
+              ><span class="menu-title-arrow" aria-hidden="true">↗</span>
+            </h1>
+            <p class="menu-lead" data-i18n="tagline">Think one corner ahead.</p>
+            <p id="menu-summary" class="menu-summary">
+              <span data-i18n="menu.summary1">Pick throttle, brake and steering.</span><br /><span
+                data-i18n="menu.summary2"
+                >All four cars move at the same time.</span
+              >
+            </p>
+            <div class="course-picker">
+              <div class="course-picker-heading">
+                <span class="eyebrow" data-i18n="menu.courses">CHOOSE A TRACK</span
+                ><span id="course-change-note" data-i18n="menu.courseChange" hidden
+                  >A new track starts a new race</span
+                >
+              </div>
+              <div
+                id="course-selector"
+                class="course-selector"
+                role="group"
+                aria-label="Track selection"
+                data-i18n-attr="aria-label:menu.coursesGroup"
+              ></div>
+            </div>
+            <div class="race-settings">
+              <div class="race-setting">
+                <span class="eyebrow" id="difficulty-label" data-i18n="menu.difficulty">DIFFICULTY</span>
+                <div
+                  id="difficulty-selector"
+                  class="menu-segmented"
+                  role="group"
+                  aria-labelledby="difficulty-label"
+                >
+                  <button
+                    type="button"
+                    data-difficulty="easy"
+                    aria-pressed="false"
+                    data-i18n="difficulty.easy"
+                  >
+                    Easy</button
+                  ><button
+                    type="button"
+                    data-difficulty="normal"
+                    aria-pressed="true"
+                    data-i18n="difficulty.normal"
+                  >
+                    Normal</button
+                  ><button
+                    type="button"
+                    data-difficulty="hard"
+                    aria-pressed="false"
+                    data-i18n="difficulty.hard"
+                  >
+                    Hard
+                  </button>
+                </div>
+              </div>
+              <div class="race-setting">
+                <span class="eyebrow" id="laps-label" data-i18n="menu.laps">LAPS</span>
+                <div id="laps-selector" class="menu-segmented" role="group" aria-labelledby="laps-label">
+                  <button type="button" data-laps="1" aria-pressed="true">1</button
+                  ><button type="button" data-laps="3" aria-pressed="false">3</button>
+                </div>
+              </div>
+              <button
+                id="menu-ghost"
+                type="button"
+                class="menu-secondary menu-ghost"
+                aria-label="Best-run ghost"
+                data-i18n-attr="aria-label:menu.ghost"
+                aria-pressed="true"
+              >
+                <span data-i18n="menu.ghost">Best-run ghost</span><strong id="menu-ghost-state">ON</strong>
+              </button>
+            </div>
+            <nav class="menu-actions" aria-label="Main menu" data-i18n-attr="aria-label:menu.nav">
+              <button
+                id="menu-start"
+                class="primary menu-start"
+                disabled
+                aria-describedby="menu-status"
+                autofocus
+              >
+                <span id="menu-start-label">Preparing the track…</span> <span aria-hidden="true">↗</span>
+              </button>
+              <button id="menu-new" class="menu-secondary" hidden>
+                <span data-i18n="menu.new">New race</span> <span aria-hidden="true">↻</span>
+              </button>
+              <div class="menu-options">
+                <button id="menu-help" class="menu-secondary">
+                  <span data-i18n="help.open">How to play</span> <span aria-hidden="true">?</span></button
+                ><button
+                  id="menu-sound"
+                  class="menu-secondary menu-sound"
+                  aria-label="Sound"
+                  data-i18n-attr="aria-label:menu.sound"
+                  aria-pressed="true"
+                >
+                  <span data-i18n="menu.sound">Sound</span><strong id="menu-sound-state">ON</strong>
+                </button>
+                <div
+                  id="menu-language"
+                  class="menu-language"
+                  role="group"
+                  aria-label="Language"
+                  data-i18n-attr="aria-label:menu.language"
+                >
+                  <button
+                    type="button"
+                    data-language="ru"
+                    lang="ru"
+                    aria-label="Русский"
+                    aria-pressed="false"
+                  >
+                    RU</button
+                  ><button
+                    type="button"
+                    data-language="en"
+                    lang="en"
+                    aria-label="English"
+                    aria-pressed="true"
+                  >
+                    EN
+                  </button>
+                </div>
+              </div>
+            </nav>
+            <p id="menu-status" class="menu-status" role="status" aria-live="polite" data-state="loading">
+              Preparing the track and cars…
+            </p>
+            <button id="menu-retry" class="menu-secondary" data-i18n="menu.retry" hidden>
+              Retry loading ↻
+            </button>
+          </section>
+          <section class="menu-track" id="menu-track" aria-label="Forest Ring">
+            <div class="menu-track-heading">
+              <span class="eyebrow" id="menu-course-label">TRACK 01 · BALANCED</span
+              ><span class="menu-track-number" id="menu-course-number" aria-hidden="true">01</span>
+              <h2 id="menu-course-name">Forest Ring</h2>
+              <p id="menu-course-description">Asphalt. Forest. One decisive corner.</p>
+            </div>
+            <svg id="menu-map" viewBox="280 100 1090 1310" role="img" aria-label="Map of Forest Ring">
+              <defs>
+                <path
+                  id="menu-course"
+                  d="M400 850 C370 650 350 400 410 320 S540 200 630 200 L940 200 Q1140 210 1180 340 T1200 550 Q1170 690 1040 690 T820 610 Q690 630 700 750 T870 930 Q960 980 1110 980 T1260 1140 Q1280 1290 1100 1300 T780 1310 Q600 1290 520 1190 T410 1030 Z"
+                />
+              </defs>
+              <use href="#menu-course" class="menu-course-shoulder" />
+              <use href="#menu-course" class="menu-course-road" />
+              <use href="#menu-course" class="menu-course-line" />
+              <path class="menu-start-line" d="M368 850 L432 845" />
+              <circle id="menu-grid-marker" cx="400" cy="822" r="19" class="menu-grid-marker" />
+              <circle cx="400" cy="822" r="7" class="menu-grid-center" />
+            </svg>
+            <div class="menu-track-details">
+              <span><strong>4</strong> <span data-i18n="carWord" data-i18n-n="4">cars</span></span
+              ><span><strong id="menu-laps-count">1</strong> <span id="menu-laps-word">lap</span></span
+              ><span><strong id="menu-course-distance">1.3</strong> <span data-i18n="unit.km">km</span></span>
+            </div>
+            <p class="menu-course-tip" id="menu-course-tip"></p>
+          </section>
+        </div>
+        <div class="menu-footer">
+          <span id="menu-best">Your first race starts here.</span
+          ><span class="menu-shortcuts"
+            ><span><kbd>↑ ↓</kbd> <span data-i18n="keys.throttle">throttle &amp; brake</span></span
+            ><span><kbd>← →</kbd> <span data-i18n="keys.steering">steering</span></span
+            ><span><kbd>Esc</kbd> <span data-i18n="keys.menu">menu</span></span></span
+          >
+        </div>
+      </div>
+    </dialog>
+    <dialog id="help-dialog" aria-labelledby="help-title">
+      <button class="close" id="close-help" aria-label="Close" data-i18n-attr="aria-label:help.close">
+        ×</button
+      ><span class="eyebrow" data-i18n="help.eyebrow">DRIVING FAST IS EASY</span>
+      <h2 id="help-title" data-i18n="help.title">But what comes after the corner?</h2>
+      <p data-i18n-html="help.p1">
+        Choose <b>throttle or brake</b> and <b>steering</b> together. The bright dashed line marked
+        <b>1</b> shows the selected move. The faint line marked <b>2</b> shows another 1.2 seconds with the
+        throttle released and the wheel straight. On asphalt the car keeps its speed; on grass it slows down.
+        <b
+          >It is only a guide: you choose the second turn afresh. Neither forecast includes your rivals’
+          future moves.</b
+        >
+        Contact can change your line and cost speed.
+      </p>
+      <p data-i18n-html="help.p2">
+        Each turn lasts <b>1.2 seconds</b>. Speed carries over. At high speed the arc gets wider: brake before
+        the corner.
+      </p>
+      <p data-i18n-html="help.p3">
+        Three bots choose throttle and steering by the same rules. You start third, on the second row. All
+        four cars move together after “End turn”. Positions are decided by the checkpoints passed and the
+        order of crossing the finish line. <b>The ghost</b> is a see-through replay of your best run; the
+        number next to your record shows how many turns you are behind (+) or ahead (−).
+        <b>Bot difficulty, laps and the ghost</b> are set in the main menu.
+      </p>
+      <p data-i18n-html="help.p4">
+        Grass slows the car and reduces grip. <b>Guardrails</b> keep you on the course, but hitting or
+        scraping them costs speed. Pass the checkpoints in order, following the arrows on the track.
+      </p>
+      <div class="help-keys" data-i18n-html="help.keys">
+        ↑ ↓ throttle / brake · ← → steering<br />Space — end turn · M — overview · R — restart
+      </div>
+      <button id="lets-race" class="primary" data-i18n="help.go">Let’s race ↗</button>
+    </dialog>
+    <script type="module" src="src/main.mjs"></script>
+  </body>
 </html>

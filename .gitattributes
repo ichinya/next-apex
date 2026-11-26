@@ -1,0 +1,3 @@
+# Check out text files with LF on every OS (core.autocrlf would turn them into
+# CRLF on Windows, and Prettier's format:check expects LF).
+* text=auto eol=lf

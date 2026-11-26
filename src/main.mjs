@@ -1,159 +1,889 @@
+import './i18n.js';
 import './courses.js';
 import './physics.js';
 import './race.js';
 import './planning.js';
+import './ghost.js';
 import './session.js';
-import {gsap} from 'gsap';
-import {initializePhysics,physicsStats} from './rapier.mjs';
-import {RaceRenderer} from './renderer.mjs';
-import {RaceSound} from './sound.mjs';
+import { gsap } from 'gsap';
+import { initializePhysics, physicsStats } from './rapier.mjs';
+import { RaceRenderer } from './renderer.mjs';
+import { RaceSound } from './sound.mjs';
 
-const P=globalThis.RacePhysics,R=globalThis.Race,$=id=>document.getElementById(id);
-const throttleNames=['Сильно тормозить','Немного тормозить','Сохранить скорость','Немного разогнаться','Сильно разогнаться'];
-const steerNames=['Резко влево','Немного влево','Прямо','Немного вправо','Резко вправо'];
-const kmh=v=>Math.round(v*1.08),reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const bestKey=id=>id==='forest'?'apex-forest-best-v1':`apex-${id}-best-v1`;
-function readBest(id){try{const value=Number(localStorage.getItem(bestKey(id)));return Number.isInteger(value)&&value>0?value:null;}catch{return null;}}
-try{const id=localStorage.getItem('apex-selected-course');if(P.courses.some(c=>c.id===id))P.setCourse(id);}catch{}
-const session=new globalThis.RaceSession(readBest(P.course.id)),sound=new RaceSound();
-try{sound.enabled=localStorage.getItem('apex-sound-enabled')!=='false';}catch{}
-const menu=$('main-menu'),gameChrome=[$('game-header'),$('game-content')];
-let view,ready=false,lastRendered=0,contactPlayed=false,grassPlayed=false,tweenCount=0,menuOpen=true,raceStarted=false,menuPausedAt=performance.now();
-function tween(target,from,to){tweenCount++;gsap.fromTo(target,from,{...to,duration:reducedMotion?0:(to.duration??.25),overwrite:true});}
-function select(type,value,button){if(!ready||menuOpen||!session.select(type,value))return;sound.unlock();sound.play('select');update();if(button)tween(button,{scale:.92},{scale:1,duration:.18,ease:'power2.out'});}
-function buildControls(id,icons,names,type){icons.forEach((icon,i)=>{const button=document.createElement('button');button.textContent=icon;button.dataset.value=i-2;button.setAttribute('aria-label',names[i]);button.title=names[i];if(type==='throttle'&&i<2)button.classList.add('brake');button.addEventListener('click',()=>select(type,i-2,button));$(id).appendChild(button);});}
-buildControls('throttle',['↓↓','↓','−','↑','↑↑'],throttleNames,'throttle');buildControls('steering',['↶','↖','↑','↗','↷'],steerNames,'steer');
-function update(){
- const locked=!ready||menuOpen||!!session.animation||session.state.finished;
- for(const [id,type] of [['throttle','throttle'],['steering','steer']])document.querySelectorAll(`#${id} button`).forEach(b=>{b.disabled=locked;b.setAttribute('aria-pressed',Number(b.dataset.value)===session[type]);});
- $('throttle-label').textContent=throttleNames[session.throttle+2];$('steering-label').textContent=steerNames[session.steer+2];
- $('turn').textContent=session.state.finished?session.turns:session.turns+1;$('completed').textContent=`Сделано ходов: ${session.turns}`;$('best').textContent=session.best?`${session.best} ходов`:'Первый заезд';
- const f=session.forecast,second=session.second;
- $('distance').textContent=Math.round(f.distance*.3);$('next-speed').textContent=kmh(f.state.v);
- $('second-forecast').textContent=second?`${kmh(second.state.v)} км/ч · ${second.offroad?'на траве':second.state.finished?'финиш':second.distance<.5?'остановка':'на асфальте'}`:'Финиш на первом ходу';$('second-forecast').classList.toggle('second-warning',!!second?.offroad);
- const spinning=Math.abs(session.steer)>0&&session.state.v>150;$('risk').textContent=f.offroad?'Выезд на обочину · потеря сцепления':spinning?'Высокая скорость · широкая дуга':'Траектория на асфальте';document.querySelector('.forecast').classList.toggle('warning',f.offroad||spinning);
- $('phase').textContent=!ready?'ПОДГОТОВКА':session.state.finished?'ЗАЕЗД ЗАВЕРШЁН':session.animation?'ВЫПОЛНЕНИЕ ХОДА':'ПЛАНИРОВАНИЕ';
- $('commit').disabled=locked;$('commit').innerHTML=!ready?'Готовим заезд…':session.animation?'Машины в движении…':session.state.finished?'Финиш!':'Конец хода <span>ПРОБЕЛ ↗</span>';$('restart').disabled=!ready||!!session.animation;
- $('hint').textContent=f.offroad?'Оранжевый участок — трава. Попробуй тормозить или изменить руль.':second?.offroad?'Сейчас на асфальте. Но накатом на втором ходу вынесет на траву.':'1 — выбранный манёвр. 2 — затем без газа, руль прямо.';
- const order=R.standings(session.racers);$('position').textContent=`${order.findIndex(r=>r.id==='player')+1} / 4`;
- $('standings').innerHTML=order.map(r=>`<li class="${r.id==='player'?'is-player':''}"><span class="racer-swatch" style="background:${r.color}"></span><span>${r.name}</span><small>${r.state.finished?'ФИНИШ':`${Math.max(0,Math.min(99,Math.floor(R.progress(r.state)/P.length*100)))}%`}</small></li>`).join('');$('race-status').textContent=session.animation?'Все машины в движении':session.state.finished?'Гонка завершена для тебя':'3 бота · общий ход';
- $('turn-review').hidden=!session.review||!!session.animation;
- if(session.review){$('review-title').textContent=`ИТОГ ХОДА ${session.review.turn}`;$('review-speed').textContent=session.review.speed;$('review-events').innerHTML=session.review.events.map(e=>`<li class="event-${e.kind}">${e.text}</li>`).join('');}
- if(view)view.setForecast(session.forecast,session.second);
- if(menuOpen)updateMenu();
+const P = globalThis.RacePhysics,
+  R = globalThis.Race,
+  T = globalThis.RacePlanning,
+  G = globalThis.RaceGhost,
+  I18n = globalThis.RaceI18n,
+  { t } = I18n,
+  $ = id => document.getElementById(id);
+const languageKey = 'apex-language';
+{
+  let saved = null;
+  try {
+    saved = localStorage.getItem(languageKey);
+  } catch {}
+  I18n.setLanguage(I18n.detectLanguage(saved, navigator.language));
 }
-function commit(){
- if(!ready||menuOpen||session.animation||session.state.finished)return;
- sound.unlock();if(!session.commit(()=>performance.now()))return;contactPlayed=grassPlayed=false;sound.play('turn',session.state.v);update();
+const controlGroups = [
+  ['throttle', 'throttle'],
+  ['steering', 'steer'],
+];
+// Values -2…2 map to the five translated names of each control.
+const controlName = (type, value) => t(`${type}.${value + 2}`),
+  upper = text => text.toLocaleUpperCase(I18n.locale);
+const kmh = v => Math.round(v * P.TUNING.KMH),
+  reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Race settings chosen in the menu; both are saved and passed to every new race.
+const lapOptions = [1, 3],
+  settings = { difficulty: 'normal', laps: 1 },
+  settingKeys = { difficulty: 'apex-difficulty', laps: 'apex-laps' };
+try {
+  const difficulty = localStorage.getItem(settingKeys.difficulty),
+    laps = Number(localStorage.getItem(settingKeys.laps));
+  if (R.DIFFICULTIES.includes(difficulty)) settings.difficulty = difficulty;
+  if (lapOptions.includes(laps)) settings.laps = laps;
+} catch {}
+// Records are exact turns (one decimal) per course and lap count. Version 1 kept
+// whole turns of one-lap races; it is still read as the one-lap record.
+const bestKey = (id, laps) => `apex-best-v2-${id}-${laps}`,
+  legacyBestKey = id => (id === 'forest' ? 'apex-forest-best-v1' : `apex-${id}-best-v1`);
+function readBest(id, laps = settings.laps) {
+  const read = key => {
+    const raw = localStorage.getItem(key),
+      value = Number(raw);
+    return raw !== null && Number.isFinite(value) && value > 0 ? value : null;
+  };
+  try {
+    return read(bestKey(id, laps)) ?? (laps === 1 ? read(legacyBestKey(id)) : null);
+  } catch {
+    return null;
+  }
 }
-function finishTurn(){
- sound.play('done');update();tween($('turn-review'),{opacity:0,y:8},{opacity:1,y:0,ease:'power2.out'});
- if(session.review.position!==session.review.previousPosition)tween($('position'),{scale:1.2},{scale:1,duration:.35,ease:'back.out(2)'});
- if(session.state.finished){
-  try{localStorage.setItem(bestKey(P.course.id),session.best);}catch{}
-  const place=session.review.position;document.querySelector('#finish h2').textContent=place===1?'Победа!':`${place}-е место из 4`;$('result-turns').textContent=session.turns;$('result-note').textContent=`${place===1?'Ты первым пересёк финиш.':'Все контрольные створы пройдены.'} Лучший результат: ${session.best} ходов.`;$('finish').hidden=false;sound.play('finish');tween($('finish'),{opacity:0,scale:.94},{opacity:1,scale:1,duration:.4,ease:'back.out(1.5)'});
- }
+function saveBest(id, laps, value) {
+  try {
+    localStorage.setItem(bestKey(id, laps), String(value));
+  } catch {}
 }
-function reset(){if(!ready||!session.reset())return;sound.stop();gsap.killTweensOf($('finish'));$('finish').hidden=true;$('camera').innerHTML='⊞ <span>Вся трасса</span>';$('camera').setAttribute('aria-pressed',false);view.started=false;update();}
-function camera(){if(!ready||menuOpen)return;session.overview=!session.overview;view.invalidate();$('camera').innerHTML=session.overview?'⊙ <span>За машиной</span>':'⊞ <span>Вся трасса</span>';$('camera').setAttribute('aria-pressed',session.overview);}
-function updateMenu(){
- const finished=session.state.finished;
- $('menu-start').disabled=!ready;
- $('menu-start').innerHTML=!ready?'Готовим трассу… <span aria-hidden="true">↗</span>':`${finished?'Начать новую гонку':raceStarted?'Продолжить гонку':'Начать гонку'} <span aria-hidden="true">↗</span>`;
- $('menu-new').hidden=!raceStarted||finished;
- $('course-change-note').hidden=!raceStarted||finished;
- for(const button of $('course-selector').children){button.disabled=!ready;button.setAttribute('aria-pressed',button.dataset.course===P.course.id);const record=readBest(button.dataset.course);button.querySelector('small').textContent=record?`${record} ходов`:'Первый заезд';}
- $('menu-best').textContent=session.best?`Лучший круг — ${session.best} ходов.`:'Твой первый заезд начинается здесь.';
- $('menu-status').dataset.state=ready?'ready':'loading';
- $('menu-status').textContent=!ready?'Готовим трассу и машины…':finished?'Круг пройден. Готов к следующему старту?':raceStarted?`Заезд на паузе · ход ${session.turns+1}.`:'Трасса готова. Стартуем с места.';
+// The best run's line, saved with every new record as RaceGhost text (about 40 characters
+// per turn). It is shown only while it matches the stored record; older records have none.
+const ghostKey = (id, laps) => `apex-ghost-v1-${id}-${laps}`,
+  ghostEnabledKey = 'apex-ghost-enabled';
+function readGhost(id = P.course.id, laps = settings.laps) {
+  try {
+    const track = G.deserialize(localStorage.getItem(ghostKey(id, laps))),
+      best = readBest(id, laps);
+    return track?.course === id &&
+      track.laps === laps &&
+      best !== null &&
+      Math.abs(track.exactTurns - best) < 1e-6
+      ? track
+      : null;
+  } catch {
+    return null;
+  }
 }
-function updateCourse(){
- const course=P.course,b=P.bounds;
- $('track-name').textContent=course.name;$('map-name').textContent=course.name.toUpperCase();$('finish-course').textContent=`ФИНИШ · ${course.name.toUpperCase()}`;
- $('race').setAttribute('aria-label',`Синяя машина на трассе «${course.name}». Зелёная линия показывает следующий манёвр.`);
- $('menu-course-name').textContent=course.name;$('menu-course-description').textContent=course.description;$('menu-course-tip').textContent=course.tip;
- $('menu-course-label').textContent=`ТРАССА ${course.number} · ${course.kind.toUpperCase()}`;$('menu-course-number').textContent=course.number;
- $('menu-course-distance').textContent=(P.length*.3/1000).toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1});
- $('menu-track').setAttribute('aria-label',course.name);$('menu-map').setAttribute('aria-label',`Схема трассы ${course.name}`);
- $('menu-map').setAttribute('viewBox',`${b.minX-40} ${b.minY-40} ${b.maxX-b.minX+80} ${b.maxY-b.minY+80}`);
- $('menu-course').setAttribute('d',`M${P.track.map(point=>`${point.x},${point.y}`).join(' L')} Z`);
- const start=P.at(0),normal={x:-Math.sin(start.angle)*P.WIDTH/2,y:Math.cos(start.angle)*P.WIDTH/2};
- menu.querySelector('.menu-start-line').setAttribute('d',`M${start.x-normal.x} ${start.y-normal.y} L${start.x+normal.x} ${start.y+normal.y}`);
- for(const marker of menu.querySelectorAll('.menu-grid-marker,.menu-grid-center')){marker.setAttribute('cx',session.state.x);marker.setAttribute('cy',session.state.y);}
- menu.style.setProperty('--course-accent',course.theme.accent);
+function saveGhost(track) {
+  const key = ghostKey(track.course, track.laps);
+  try {
+    localStorage.setItem(key, G.serialize(track));
+  } catch {
+    // Without room for the new line an older ghost would no longer match the record.
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  }
 }
-async function chooseCourse(id){
- if(!ready||!menuOpen||id===P.course.id)return;
- const previous=P.course.id;ready=false;sound.stop();P.setCourse(id);updateCourse();update();
- try{
-  await view.setCourse(P,R.grid());
-  session.animation=null;session.best=readBest(id);raceStarted=false;ready=true;reset();updateCourse();
-  view.draw(session,.016);drawMini();
-  try{localStorage.setItem('apex-selected-course',id);}catch{}
-  update();sound.unlock();sound.play('select');
-  if(menuOpen&&!$('help-dialog').open&&[document.body,menu].includes(document.activeElement))$('course-selector').querySelector(`[data-course="${id}"]`).focus({preventScroll:true});
- }catch(error){
-  console.error('Course loading failed',error);P.setCourse(previous);ready=true;updateCourse();update();
-  $('menu-status').dataset.state='error';$('menu-status').textContent='Не удалось загрузить трассу. Выбери её ещё раз.';
- }
+try {
+  const id = localStorage.getItem('apex-selected-course');
+  if (P.courses.some(c => c.id === id)) P.setCourse(id);
+} catch {}
+const session = new globalThis.RaceSession({
+    best: readBest(P.course.id),
+    difficulty: settings.difficulty,
+    laps: settings.laps,
+  }),
+  sound = new RaceSound();
+try {
+  sound.enabled = localStorage.getItem('apex-sound-enabled') !== 'false';
+} catch {}
+// The ghost of the record for the current course and laps (null without one) and the menu switch.
+let ghost = null,
+  ghostEnabled = true;
+try {
+  ghostEnabled = localStorage.getItem(ghostEnabledKey) !== 'false';
+} catch {}
+const menu = $('main-menu'),
+  gameChrome = [$('game-header'), $('game-content')];
+let view,
+  ready = false,
+  loadFailed = false,
+  menuError = null,
+  surfaceOffroad = false,
+  lastRendered = 0,
+  contactPlayed = false,
+  wallPlayed = false,
+  grassPlayed = false,
+  tweenCount = 0,
+  menuOpen = true,
+  raceStarted = false,
+  menuPausedAt = performance.now();
+function tween(target, from, to) {
+  tweenCount++;
+  gsap.fromTo(target, from, { ...to, duration: reducedMotion ? 0 : (to.duration ?? 0.25), overwrite: true });
 }
-for(const course of P.courses){
- const button=document.createElement('button');button.type='button';button.dataset.course=course.id;button.style.setProperty('--course-accent',course.theme.accent);button.setAttribute('aria-label',`Трасса ${course.number}: ${course.name}, ${course.kind.toLowerCase()}`);
- button.innerHTML=`<span class="course-number">${course.number} ↗</span><strong>${course.name}</strong><small>Первый заезд</small>`;
- button.onclick=()=>chooseCourse(course.id);$('course-selector').appendChild(button);
+function select(type, value, button) {
+  if (!ready || menuOpen || !session.select(type, value)) return;
+  sound.unlock();
+  sound.play('select');
+  update();
+  if (button) tween(button, { scale: 0.92 }, { scale: 1, duration: 0.18, ease: 'power2.out' });
 }
-function openMenu(){
- if(menuOpen)return;
- menuPausedAt=performance.now();menuOpen=true;sound.stop();
- gameChrome.forEach(element=>{element.inert=true;});document.body.classList.add('menu-active');
- update();menu.showModal();
+function buildControls(id, icons, type) {
+  icons.forEach((icon, i) => {
+    const button = document.createElement('button');
+    button.textContent = icon;
+    button.dataset.value = i - 2;
+    if (type === 'throttle' && i < 2) button.classList.add('brake');
+    button.addEventListener('click', () => select(type, i - 2, button));
+    $(id).appendChild(button);
+  });
 }
-function startFromMenu(restart=false){
- if(!ready)return;
- // A new race discards the paused turn; continuing keeps its remaining time.
- if(restart||session.state.finished){session.animation=null;reset();}
- const now=performance.now();if(session.animation)session.animation.start+=now-menuPausedAt;
- menuOpen=false;raceStarted=true;menu.close();document.body.classList.remove('menu-active');
- gameChrome.forEach(element=>{element.inert=false;});lastRendered=now;view.invalidate();update();
- sound.unlock();sound.play('select');(session.animation?$('menu-toggle'):$('commit')).focus({preventScroll:true});
+function labelControls() {
+  for (const [id, type] of controlGroups)
+    for (const button of $(id).children) {
+      const name = controlName(type, Number(button.dataset.value));
+      button.setAttribute('aria-label', name);
+      button.title = name;
+    }
 }
-function updateSound(){
- $('sound').setAttribute('aria-pressed',sound.enabled);$('sound').title=sound.enabled?'Выключить звук':'Включить звук';$('sound').setAttribute('aria-label',$('sound').title);
- $('menu-sound').setAttribute('aria-pressed',sound.enabled);$('menu-sound-state').textContent=sound.enabled?'ВКЛ':'ВЫКЛ';
+buildControls('throttle', ['↓↓', '↓', '−', '↑', '↑↑'], 'throttle');
+buildControls('steering', ['↶', '↖', '↑', '↗', '↷'], 'steer');
+function secondWhere(second) {
+  if (second.wall) return t('second.wall');
+  if (second.offroad) return t('second.grass');
+  if (second.state.finished) return t('second.finish');
+  return t(second.distance < 0.5 ? 'second.stop' : 'second.asphalt');
 }
-function toggleSound(){sound.toggle();try{localStorage.setItem('apex-sound-enabled',String(sound.enabled));}catch{}updateSound();if(sound.enabled)setTimeout(()=>sound.play('select'),30);}
-$('commit').onclick=commit;$('restart').onclick=$('again').onclick=reset;$('camera').onclick=camera;
-$('sound').onclick=$('menu-sound').onclick=toggleSound;updateSound();
-$('menu-toggle').onclick=openMenu;$('menu-start').onclick=()=>startFromMenu();$('menu-new').onclick=()=>startFromMenu(true);$('menu-retry').onclick=()=>location.reload();
-$('finish-menu').onclick=openMenu;
-menu.addEventListener('cancel',event=>{event.preventDefault();if(raceStarted)startFromMenu();});
-menu.addEventListener('keydown',event=>{if(event.key!=='Tab')return;const buttons=[...menu.querySelectorAll('button:not([disabled]):not([hidden])')],first=buttons[0],last=buttons.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}});
-$('help').onclick=$('menu-help').onclick=()=>$('help-dialog').showModal();$('close-help').onclick=()=>$('help-dialog').close();$('lets-race').onclick=()=>{$('help-dialog').close();if(menuOpen)startFromMenu();};
-document.addEventListener('keydown',e=>{if(menuOpen||$('help-dialog').open||e.altKey||e.ctrlKey||e.metaKey||e.target.matches('input,textarea,select,[contenteditable=true]'))return;if(e.key==='Escape'){e.preventDefault();openMenu();return;}if(e.key===' '&&e.target.closest('button'))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();if(e.repeat)return;switch(e.key.toLowerCase()){case 'arrowup':select('throttle',Math.min(2,session.throttle+1));break;case 'arrowdown':select('throttle',Math.max(-2,session.throttle-1));break;case 'arrowleft':select('steer',Math.max(-2,session.steer-1));break;case 'arrowright':select('steer',Math.min(2,session.steer+1));break;case ' ':commit();break;case 'r':reset();break;case 'm':camera();break;}});
+function update() {
+  const locked = !ready || menuOpen || !!session.animation || session.state.finished;
+  for (const [id, type] of controlGroups)
+    document.querySelectorAll(`#${id} button`).forEach(b => {
+      b.disabled = locked;
+      b.setAttribute('aria-pressed', Number(b.dataset.value) === session[type]);
+    });
+  $('throttle-label').textContent = controlName('throttle', session.throttle);
+  $('steering-label').textContent = controlName('steer', session.steer);
+  $('turn').textContent = session.state.finished ? session.turns : session.turns + 1;
+  $('lap').textContent = t('dash.lap', { lap: session.state.lap, laps: session.state.laps });
+  $('completed').textContent = t('completed', { n: session.turns });
+  $('best').textContent = session.best ? t('turnCount', { n: session.best }) : t('record.none');
+  const gap = ghostGap();
+  $('ghost-gap').hidden = gap === null;
+  if (gap !== null) {
+    $('ghost-gap').textContent =
+      Math.abs(gap) < 0.05
+        ? t('ghost.even')
+        : t(gap > 0 ? 'ghost.behind' : 'ghost.ahead', { n: Math.abs(gap) });
+    $('ghost-gap').dataset.trend = Math.abs(gap) < 0.05 ? 'even' : gap > 0 ? 'behind' : 'ahead';
+    $('ghost-gap').title = t('ghost.gapTitle');
+  }
+  const f = session.forecast,
+    second = session.second;
+  $('distance').textContent = Math.round(f.distance * 0.3);
+  $('next-speed').textContent = kmh(f.state.v);
+  $('second-forecast').textContent = second
+    ? t('second.result', { speed: kmh(second.state.v), where: secondWhere(second) })
+    : t('second.none');
+  $('second-forecast').classList.toggle('second-warning', !!(second?.offroad || second?.wall));
+  const spinning = Math.abs(session.steer) > 0 && session.state.v > 150;
+  $('risk').textContent = t(
+    f.wall ? 'risk.wall' : f.offroad ? 'risk.offroad' : spinning ? 'risk.wide' : 'risk.clean'
+  );
+  document.querySelector('.forecast').classList.toggle('warning', f.wall || f.offroad || spinning);
+  $('phase').textContent = t(
+    !ready
+      ? 'phase.boot'
+      : session.state.finished
+        ? 'phase.finished'
+        : session.animation
+          ? 'phase.moving'
+          : 'phase.planning'
+  );
+  $('commit').disabled = locked;
+  $('commit-label').textContent = t(
+    !ready
+      ? 'commit.boot'
+      : session.animation
+        ? 'commit.moving'
+        : session.state.finished
+          ? 'commit.finished'
+          : 'commit.end'
+  );
+  $('commit-key').textContent = t('commit.key');
+  $('commit-key').hidden = !ready || !!session.animation || session.state.finished;
+  $('restart').disabled = !ready || !!session.animation;
+  $('hint').textContent = t(
+    f.wall
+      ? 'hint.wall'
+      : f.offroad
+        ? 'hint.grass'
+        : second?.wall
+          ? 'hint.secondWall'
+          : second?.offroad
+            ? 'hint.secondGrass'
+            : 'hint.default'
+  );
+  const order = R.standings(session.racers);
+  $('position').textContent = `${order.findIndex(r => r.id === 'player') + 1} / 4`;
+  $('standings').innerHTML = order
+    .map(
+      r =>
+        `<li class="${r.id === 'player' ? 'is-player' : ''}"><span class="racer-swatch" style="background:${r.color}"></span><span>${I18n.racerName(r.id)}</span><small>${r.state.finished ? t('order.finished') : `${Math.max(0, Math.min(99, Math.floor(R.completion(r.state) * 100)))}%`}</small></li>`
+    )
+    .join('');
+  $('race-status').textContent = t(
+    session.animation ? 'status.moving' : session.state.finished ? 'status.done' : 'status.planning'
+  );
+  $('turn-review').hidden = !session.review || !!session.animation;
+  if (session.review) {
+    $('review-title').textContent = t('review.title', { n: session.review.turn });
+    $('review-speed').textContent = T.speedText(session.review);
+    $('review-events').innerHTML = session.review.events
+      .map(e => `<li class="event-${e.kind}">${T.eventText(e)}</li>`)
+      .join('');
+  }
+  if (view) view.setForecast(session.forecast, session.second);
+  if (menuOpen) updateMenu();
+}
+function commit() {
+  if (!ready || menuOpen || session.animation || session.state.finished) return;
+  sound.unlock();
+  if (!session.commit(() => performance.now())) return;
+  contactPlayed = wallPlayed = grassPlayed = false;
+  sound.play('turn', session.state.v);
+  update();
+}
+// Place, the exact finish in turns (e.g. 38,7) and whether it is a new record.
+function renderFinish() {
+  const result = session.result;
+  if (!session.state.finished || !result) return;
+  const place = result.place;
+  $('finish-course').textContent = t('finish.course', {
+    course: `${upper(I18n.localize(P.course, 'name'))} · ${upper(t('lapCount', { n: session.laps }))}`,
+  });
+  $('finish-title').textContent =
+    place === 1 ? t('finish.win') : t('finish.place', { place: I18n.ordinal(place) });
+  $('result-turns').textContent = I18n.formatNumber(result.exactTurns);
+  $('result-turns-word').textContent = I18n.plural(result.exactTurns, 'turnWord');
+  $('result-record').hidden = !result.newBest;
+  $('result-note').textContent = [
+    t(place === 1 ? 'finish.first' : 'finish.gates'),
+    t('finish.played', { n: result.turns }),
+    ...(result.newBest ? [] : [t('finish.best', { n: session.best })]),
+  ].join(' ');
+}
+function finishTurn() {
+  sound.play('done');
+  update();
+  tween($('turn-review'), { opacity: 0, y: 8 }, { opacity: 1, y: 0, ease: 'power2.out' });
+  if (session.review.position !== session.review.previousPosition)
+    tween($('position'), { scale: 1.2 }, { scale: 1, duration: 0.35, ease: 'back.out(2)' });
+  if (session.state.finished && session.result) {
+    if (session.result.newBest) {
+      saveBest(P.course.id, session.laps, session.result.exactTurns);
+      saveGhost(session.recording);
+    }
+    renderFinish();
+    $('finish').hidden = false;
+    sound.play('finish');
+    tween(
+      $('finish'),
+      { opacity: 0, scale: 0.94 },
+      { opacity: 1, scale: 1, duration: 0.4, ease: 'back.out(1.5)' }
+    );
+  }
+}
+function updateCamera() {
+  $('camera-icon').textContent = session.overview ? '⊙' : '⊞';
+  $('camera-label').textContent = t(session.overview ? 'camera.follow' : 'camera.overview');
+  $('camera').setAttribute('aria-pressed', session.overview);
+}
+// Turns behind the best run (negative: ahead), to a tenth, once a turn has been played.
+function ghostGap() {
+  if (!ghost || !ghostEnabled || session.turns === 0) return null;
+  const gap =
+    session.state.finished && session.result
+      ? G.gapAt(ghost, session.result.exactTurns, 1)
+      : G.gapAt(ghost, session.turns, R.completion(session.state));
+  return gap === null ? null : Math.round(gap * 10) / 10;
+}
+// A new race, course or lap count shows the ghost of the record for that course and laps.
+function loadGhost() {
+  ghost = readGhost();
+  view?.setGhost(ghost, ghostEnabled, session);
+}
+function reset(options = {}) {
+  if (!ready || !session.reset(options)) return;
+  loadGhost();
+  sound.stop();
+  gsap.killTweensOf($('finish'));
+  $('finish').hidden = true;
+  updateCamera();
+  view.started = false;
+  update();
+}
+function camera() {
+  if (!ready || menuOpen) return;
+  session.overview = !session.overview;
+  view.invalidate();
+  updateCamera();
+}
+function updateMenu() {
+  const finished = session.state.finished;
+  $('menu-start').disabled = !ready;
+  $('menu-start-label').textContent = t(
+    loadFailed
+      ? 'menu.loadFailed'
+      : !ready
+        ? 'menu.preparing'
+        : finished
+          ? 'menu.startNew'
+          : raceStarted
+            ? 'menu.continue'
+            : 'menu.start'
+  );
+  $('menu-new').hidden = !raceStarted || finished;
+  $('course-change-note').hidden = !raceStarted || finished;
+  for (const button of $('course-selector').children) {
+    button.disabled = !ready;
+    button.setAttribute('aria-pressed', button.dataset.course === P.course.id);
+    const record = readBest(button.dataset.course);
+    button.querySelector('small').textContent = record ? t('turnCount', { n: record }) : t('record.none');
+  }
+  $('menu-best').textContent = session.best
+    ? t('menu.best', { n: session.best, laps: t('lapCount', { n: settings.laps }) })
+    : t('menu.bestNone');
+  updateSettings();
+  $('menu-status').dataset.state = menuError ? 'error' : ready ? 'ready' : 'loading';
+  $('menu-status').textContent = menuError
+    ? t(menuError)
+    : !ready
+      ? t('status.loading')
+      : finished
+        ? t('status.finished')
+        : raceStarted
+          ? t('status.paused', { n: session.turns + 1 })
+          : t('status.ready');
+}
+function updateCourse() {
+  const course = P.course,
+    b = P.bounds,
+    name = I18n.localize(course, 'name');
+  $('track-name').textContent = name;
+  $('map-name').textContent = upper(name);
+  $('boot-course').textContent = upper(name);
+  $('race').setAttribute('aria-label', t('race.canvas', { course: name }));
+  $('menu-course-name').textContent = name;
+  $('menu-course-description').textContent = I18n.localize(course, 'description');
+  $('menu-course-tip').textContent = I18n.localize(course, 'tip');
+  $('menu-course-label').textContent = t('course.label', {
+    number: course.number,
+    kind: upper(I18n.localize(course, 'kind')),
+  });
+  $('menu-course-number').textContent = course.number;
+  $('menu-course-distance').textContent = I18n.formatNumber((P.length * 0.3) / 1000, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  $('menu-track').setAttribute('aria-label', name);
+  $('menu-map').setAttribute('aria-label', t('course.map', { name }));
+  $('menu-map').setAttribute(
+    'viewBox',
+    `${b.minX - 40} ${b.minY - 40} ${b.maxX - b.minX + 80} ${b.maxY - b.minY + 80}`
+  );
+  $('menu-course').setAttribute('d', `M${P.track.map(point => `${point.x},${point.y}`).join(' L')} Z`);
+  const start = P.at(0),
+    normal = { x: (-Math.sin(start.angle) * P.WIDTH) / 2, y: (Math.cos(start.angle) * P.WIDTH) / 2 };
+  menu
+    .querySelector('.menu-start-line')
+    .setAttribute(
+      'd',
+      `M${start.x - normal.x} ${start.y - normal.y} L${start.x + normal.x} ${start.y + normal.y}`
+    );
+  for (const marker of menu.querySelectorAll('.menu-grid-marker,.menu-grid-center')) {
+    marker.setAttribute('cx', session.state.x);
+    marker.setAttribute('cy', session.state.y);
+  }
+  menu.style.setProperty('--course-accent', course.theme.accent);
+}
+async function chooseCourse(id) {
+  if (!ready || !menuOpen || id === P.course.id) return;
+  const previous = P.course.id;
+  ready = false;
+  menuError = null;
+  sound.stop();
+  P.setCourse(id);
+  updateCourse();
+  update();
+  try {
+    await view.setCourse(P, R.grid({ difficulty: settings.difficulty, laps: settings.laps }));
+    session.animation = null;
+    session.best = readBest(id);
+    raceStarted = false;
+    ready = true;
+    reset();
+    updateCourse();
+    view.draw(session, 0.016);
+    drawMini();
+    try {
+      localStorage.setItem('apex-selected-course', id);
+    } catch {}
+    update();
+    sound.unlock();
+    sound.play('select');
+    if (menuOpen && !$('help-dialog').open && [document.body, menu].includes(document.activeElement))
+      $('course-selector').querySelector(`[data-course="${id}"]`).focus({ preventScroll: true });
+  } catch (error) {
+    console.error('Course loading failed', error);
+    P.setCourse(previous);
+    ready = true;
+    menuError = 'status.courseFailed';
+    updateCourse();
+    update();
+  }
+}
+for (const course of P.courses) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.course = course.id;
+  button.style.setProperty('--course-accent', course.theme.accent);
+  button.innerHTML = `<span class="course-number">${course.number} ↗</span><strong></strong><small></small>`;
+  button.onclick = () => chooseCourse(course.id);
+  $('course-selector').appendChild(button);
+}
+function labelCourses() {
+  for (const button of $('course-selector').children) {
+    const course = P.courses.find(c => c.id === button.dataset.course),
+      name = I18n.localize(course, 'name');
+    button.querySelector('strong').textContent = name;
+    button.setAttribute(
+      'aria-label',
+      t('course.button', {
+        number: course.number,
+        name,
+        kind: I18n.localize(course, 'kind').toLocaleLowerCase(I18n.locale),
+      })
+    );
+  }
+}
+const lapsInWords = n =>
+    `laps.words.${n}` in I18n.messages[I18n.language] ? t(`laps.words.${n}`) : t('lapCount', { n }),
+  capitalize = text => text.charAt(0).toLocaleUpperCase(I18n.locale) + text.slice(1);
+// Texts that depend on the lap count and difficulty, and the menu selectors' state.
+function updateSettings() {
+  const { laps, difficulty } = settings,
+    level = t(`difficulty.${difficulty}`).toLocaleLowerCase(I18n.locale);
+  $('topbar-field').textContent = t('topbar.field', {
+    laps: t('lapCount', { n: laps }),
+    difficulty: t('difficulty.summary', { level }),
+  });
+  $('boot-text').textContent = t('boot.text', { laps: capitalize(lapsInWords(laps)) });
+  $('menu-eyebrow').textContent = t('menu.eyebrow', { laps: upper(lapsInWords(laps)) });
+  $('menu-laps-count').textContent = laps;
+  $('menu-laps-word').textContent = I18n.plural(laps, 'lapWord');
+  for (const button of $('difficulty-selector').children) {
+    button.disabled = !ready;
+    button.setAttribute('aria-pressed', button.dataset.difficulty === difficulty);
+  }
+  for (const button of $('laps-selector').children) {
+    button.disabled = !ready;
+    button.setAttribute('aria-pressed', Number(button.dataset.laps) === laps);
+    button.setAttribute('aria-label', t('lapCount', { n: Number(button.dataset.laps) }));
+  }
+}
+// Like a course change, a new difficulty or lap count discards the current race.
+function chooseSetting(name, value) {
+  if (!ready || !menuOpen || settings[name] === value) return;
+  settings[name] = value;
+  try {
+    localStorage.setItem(settingKeys[name], String(value));
+  } catch {}
+  menuError = null;
+  session.animation = null;
+  raceStarted = false;
+  reset({ difficulty: settings.difficulty, laps: settings.laps, best: readBest(P.course.id) });
+  drawMini();
+  update();
+  updateMenu();
+  sound.unlock();
+  sound.play('select');
+}
+for (const button of $('difficulty-selector').children)
+  button.onclick = () => chooseSetting('difficulty', button.dataset.difficulty);
+for (const button of $('laps-selector').children)
+  button.onclick = () => chooseSetting('laps', Number(button.dataset.laps));
+function openMenu() {
+  if (menuOpen) return;
+  menuPausedAt = performance.now();
+  menuOpen = true;
+  sound.stop();
+  gameChrome.forEach(element => {
+    element.inert = true;
+  });
+  document.body.classList.add('menu-active');
+  update();
+  menu.showModal();
+}
+function startFromMenu(restart = false) {
+  if (!ready) return;
+  menuError = null;
+  // A new race discards the paused turn; continuing keeps its remaining time.
+  if (restart || session.state.finished) {
+    session.animation = null;
+    reset();
+  }
+  const now = performance.now();
+  if (session.animation) session.animation.start += now - menuPausedAt;
+  menuOpen = false;
+  raceStarted = true;
+  menu.close();
+  document.body.classList.remove('menu-active');
+  gameChrome.forEach(element => {
+    element.inert = false;
+  });
+  lastRendered = now;
+  view.invalidate();
+  update();
+  sound.unlock();
+  sound.play('select');
+  (session.animation ? $('menu-toggle') : $('commit')).focus({ preventScroll: true });
+}
+function updateSound() {
+  const action = t(sound.enabled ? 'sound.turnOff' : 'sound.turnOn');
+  $('sound').setAttribute('aria-pressed', sound.enabled);
+  $('sound').title = action;
+  $('sound').setAttribute('aria-label', action);
+  $('menu-sound').setAttribute('aria-pressed', sound.enabled);
+  $('menu-sound-state').textContent = t(sound.enabled ? 'menu.soundOn' : 'menu.soundOff');
+}
+function updateGhost() {
+  $('menu-ghost').setAttribute('aria-pressed', ghostEnabled);
+  $('menu-ghost-state').textContent = t(ghostEnabled ? 'menu.soundOn' : 'menu.soundOff');
+}
+function toggleGhost() {
+  ghostEnabled = !ghostEnabled;
+  try {
+    localStorage.setItem(ghostEnabledKey, String(ghostEnabled));
+  } catch {}
+  updateGhost();
+  if (view) {
+    view.setGhost(ghost, ghostEnabled, session);
+    drawMini();
+  }
+  update();
+  sound.unlock();
+  sound.play('select');
+}
+function toggleSound() {
+  sound.toggle();
+  try {
+    localStorage.setItem('apex-sound-enabled', String(sound.enabled));
+  } catch {}
+  updateSound();
+  if (sound.enabled) setTimeout(() => sound.play('select'), 30);
+}
+function updateSurface(offroad = surfaceOffroad) {
+  surfaceOffroad = offroad;
+  $('surface').textContent = t(offroad ? 'surface.offroad' : 'surface.asphalt');
+  $('surface-dot').style.background = offroad ? '#efb36a' : '#c5f46b';
+}
+function renderBootError() {
+  $('boot').innerHTML =
+    `<span class="eyebrow">${t('boot.failed')}</span><p>${t('boot.failedText')}</p><button class="primary" id="retry">${t('boot.retry')}</button>`;
+  $('retry').onclick = () => location.reload();
+}
+/** Re-render every visible string in the current language; safe to call at any time. */
+function applyLanguage() {
+  document.documentElement.lang = I18n.language;
+  document.title = t('title');
+  for (const element of document.querySelectorAll('[data-i18n]'))
+    element.textContent = t(
+      element.dataset.i18n,
+      element.dataset.i18nN === undefined ? {} : { n: Number(element.dataset.i18nN) }
+    );
+  for (const element of document.querySelectorAll('[data-i18n-html]'))
+    element.innerHTML = t(element.dataset.i18nHtml);
+  for (const element of document.querySelectorAll('[data-i18n-attr]'))
+    for (const pair of element.dataset.i18nAttr.split(';')) {
+      const [attribute, key] = pair.split(':').map(part => part.trim());
+      element.setAttribute(attribute, t(key));
+    }
+  for (const button of $('menu-language').querySelectorAll('button'))
+    button.setAttribute('aria-pressed', button.dataset.language === I18n.language);
+  labelControls();
+  labelCourses();
+  updateCourse();
+  updateSound();
+  updateGhost();
+  updateCamera();
+  updateSurface();
+  updateSettings();
+  renderFinish();
+  if (loadFailed) renderBootError();
+  view?.updateLabels();
+  update();
+  updateMenu();
+}
+function chooseLanguage(language) {
+  if (language === I18n.language || !I18n.setLanguage(language)) return;
+  try {
+    localStorage.setItem(languageKey, language);
+  } catch {}
+  applyLanguage();
+  sound.unlock();
+  sound.play('select');
+}
+for (const button of $('menu-language').querySelectorAll('button'))
+  button.onclick = () => chooseLanguage(button.dataset.language);
+$('commit').onclick = commit;
+$('restart').onclick = $('again').onclick = () => reset();
+$('camera').onclick = camera;
+$('sound').onclick = $('menu-sound').onclick = toggleSound;
+$('menu-ghost').onclick = toggleGhost;
+$('menu-toggle').onclick = openMenu;
+$('menu-start').onclick = () => startFromMenu();
+$('menu-new').onclick = () => startFromMenu(true);
+$('menu-retry').onclick = () => location.reload();
+$('finish-menu').onclick = openMenu;
+menu.addEventListener('cancel', event => {
+  event.preventDefault();
+  if (raceStarted) startFromMenu();
+});
+menu.addEventListener('keydown', event => {
+  if (event.key !== 'Tab') return;
+  const buttons = [...menu.querySelectorAll('button:not([disabled]):not([hidden])')],
+    first = buttons[0],
+    last = buttons.at(-1);
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
+$('help').onclick = $('menu-help').onclick = () => $('help-dialog').showModal();
+$('close-help').onclick = () => $('help-dialog').close();
+$('lets-race').onclick = () => {
+  $('help-dialog').close();
+  if (menuOpen) startFromMenu();
+};
+document.addEventListener('keydown', e => {
+  if (
+    menuOpen ||
+    $('help-dialog').open ||
+    e.altKey ||
+    e.ctrlKey ||
+    e.metaKey ||
+    e.target.matches('input,textarea,select,[contenteditable=true]')
+  )
+    return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    openMenu();
+    return;
+  }
+  if (e.key === ' ' && e.target.closest('button')) return;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+  if (e.repeat) return;
+  switch (e.key.toLowerCase()) {
+    case 'arrowup':
+      select('throttle', Math.min(2, session.throttle + 1));
+      break;
+    case 'arrowdown':
+      select('throttle', Math.max(-2, session.throttle - 1));
+      break;
+    case 'arrowleft':
+      select('steer', Math.max(-2, session.steer - 1));
+      break;
+    case 'arrowright':
+      select('steer', Math.min(2, session.steer + 1));
+      break;
+    case ' ':
+      commit();
+      break;
+    case 'r':
+      reset();
+      break;
+    case 'm':
+      camera();
+      break;
+  }
+});
 // The HTML menu is visible before modules load; modal mode adds focus trapping.
-menu.close();menu.showModal();
-updateCourse();
+menu.close();
+menu.showModal();
 
-const mini=$('minimap'),mc=mini.getContext('2d');
-function drawMini(){
- const b=P.bounds,scale=Math.min(162/(b.maxX-b.minX),132/(b.maxY-b.minY));
- mc.clearRect(0,0,180,150);mc.save();mc.translate((180-(b.maxX-b.minX)*scale)/2,(150-(b.maxY-b.minY)*scale)/2);mc.scale(scale,scale);mc.translate(-b.minX,-b.minY);mc.lineJoin='round';mc.beginPath();P.track.forEach((p,i)=>i?mc.lineTo(p.x,p.y):mc.moveTo(p.x,p.y));mc.closePath();mc.lineWidth=37;mc.strokeStyle=P.course.theme.accent;mc.stroke();mc.lineWidth=20;mc.strokeStyle='#293a35';mc.stroke();
- session.racers.forEach((r,i)=>{const s=session.visuals[i];mc.fillStyle=r.color;mc.beginPath();mc.arc(s.x,s.y,i?19:25,0,Math.PI*2);mc.fill();if(!i){mc.lineWidth=6;mc.strokeStyle='#e4f3ef';mc.stroke();}});mc.restore();$('progress').textContent=Math.max(0,Math.min(100,Math.round(R.progress(session.state)/P.length*100)))+'%';
+const mini = $('minimap'),
+  mc = mini.getContext('2d');
+function drawMini() {
+  const b = P.bounds,
+    scale = Math.min(162 / (b.maxX - b.minX), 132 / (b.maxY - b.minY));
+  mc.clearRect(0, 0, 180, 150);
+  mc.save();
+  mc.translate((180 - (b.maxX - b.minX) * scale) / 2, (150 - (b.maxY - b.minY) * scale) / 2);
+  mc.scale(scale, scale);
+  mc.translate(-b.minX, -b.minY);
+  mc.lineJoin = 'round';
+  mc.beginPath();
+  P.track.forEach((p, i) => (i ? mc.lineTo(p.x, p.y) : mc.moveTo(p.x, p.y)));
+  mc.closePath();
+  mc.lineWidth = 37;
+  mc.strokeStyle = P.course.theme.accent;
+  mc.stroke();
+  mc.lineWidth = 20;
+  mc.strokeStyle = '#293a35';
+  mc.stroke();
+  // The best-run ghost: a hollow ring under the cars, fainter once it has stopped.
+  const g = view?.ghostAt(session);
+  if (g) {
+    mc.globalAlpha = g.done ? 0.45 : 0.95;
+    mc.lineWidth = 13;
+    mc.strokeStyle = '#a8ecff';
+    mc.beginPath();
+    mc.arc(g.x, g.y, 36, 0, Math.PI * 2);
+    mc.stroke();
+    mc.globalAlpha = 1;
+  }
+  session.racers.forEach((r, i) => {
+    const s = session.visuals[i];
+    mc.fillStyle = r.color;
+    mc.beginPath();
+    mc.arc(s.x, s.y, i ? 19 : 25, 0, Math.PI * 2);
+    mc.fill();
+    if (!i) {
+      mc.lineWidth = 6;
+      mc.strokeStyle = '#e4f3ef';
+      mc.stroke();
+    }
+  });
+  mc.restore();
+  $('progress').textContent = Math.max(0, Math.min(100, Math.round(R.completion(session.state) * 100))) + '%';
 }
-function frame(now){
- requestAnimationFrame(frame);if(menuOpen){lastRendered=now;return;}const delta=Math.min(.06,(now-lastRendered)/1000||.016);
- if(session.advance(now))finishTurn();
- const moving=!!session.animation,s=session.visuals[0];
- if(moving&&s.contact&&!contactPlayed){sound.play('contact');contactPlayed=true;}
- if(moving&&s.offroad&&!grassPlayed){sound.play('grass');grassPlayed=true;}
- if(!view.needsDraw(session)||(!moving&&now-lastRendered<32))return;lastRendered=now;
- const result=view.draw(session,delta);$('turn-review').dataset.side=result.playerScreenX<view.width*.55?'right':'left';
- $('speed').textContent=kmh(s.v);$('speed-bar').style.width=(s.v/P.MAX_SPEED*100)+'%';const offroad=P.nearest(s.x,s.y).distance>P.WIDTH/2;$('surface').textContent=offroad?'Обочина · меньше сцепление':'Асфальт · хорошее сцепление';$('surface-dot').style.background=offroad?'#efb36a':'#c5f46b';drawMini();
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (menuOpen) {
+    lastRendered = now;
+    return;
+  }
+  const delta = Math.min(0.06, (now - lastRendered) / 1000 || 0.016);
+  if (session.advance(now)) finishTurn();
+  const moving = !!session.animation,
+    s = session.visuals[0];
+  if (moving && s.contact && !contactPlayed) {
+    sound.play('contact');
+    contactPlayed = true;
+  }
+  if (moving && s.wall && !wallPlayed) {
+    sound.play('wall');
+    wallPlayed = true;
+  }
+  if (moving && s.offroad && !grassPlayed) {
+    sound.play('grass');
+    grassPlayed = true;
+  }
+  if (!view.needsDraw(session) || (!moving && now - lastRendered < 32)) return;
+  lastRendered = now;
+  const result = view.draw(session, delta);
+  $('turn-review').dataset.side = result.playerScreenX < view.width * 0.55 ? 'right' : 'left';
+  $('speed').textContent = kmh(s.v);
+  $('speed-bar').style.width = (s.v / P.MAX_SPEED) * 100 + '%';
+  updateSurface(P.nearest(s.x, s.y).distance > P.WIDTH / 2);
+  drawMini();
 }
-update();
-try{
- [view]=await Promise.all([RaceRenderer.create($('race'),P,session.racers),initializePhysics()]);
- view.draw(session,.016);drawMini();ready=true;update();$('boot').hidden=true;if(menuOpen&&!$('help-dialog').open)$('menu-start').focus({preventScroll:true});requestAnimationFrame(frame);
- window.Apex={getState:()=>({...session.state,course:P.course.id,turns:session.turns,throttle:session.throttle,steer:session.steer,animating:!!session.animation,overview:session.overview,best:session.best,menuOpen}),getCourses:()=>P.courses.map(c=>({id:c.id,name:c.name,best:readBest(c.id)})),getForecast:()=>structuredClone(session.forecast),getSecondForecast:()=>structuredClone(session.second),getReview:()=>structuredClone(session.review),getRacers:()=>structuredClone(session.racers),getVisuals:()=>structuredClone(session.visuals),getStandings:()=>R.standings(session.racers).map(r=>r.id),getDiagnostics:()=>({ready,renderer:view.stats,physics:{...physicsStats},audio:sound.stats,ui:{library:'GSAP',version:gsap.version,tweens:tweenCount}})};
- window.render_game_to_text=()=>JSON.stringify({course:P.course.name,phase:menuOpen?'menu':session.animation?'moving':session.state.finished?'finished':'planning',turn:session.turns+1,speed:kmh(session.state.v),throttle:session.throttle,steer:session.steer,place:R.standings(session.racers).findIndex(r=>r.id==='player')+1,review:session.review,integrations:window.Apex.getDiagnostics()});
-}catch(error){console.error('Race initialization failed',error);$('menu-status').dataset.state='error';$('menu-status').textContent='Не удалось подготовить трассу. Попробуй загрузить её ещё раз.';$('menu-retry').hidden=false;$('menu-start').textContent='Заезд не загрузился';$('boot').innerHTML='<span class="eyebrow">ЗАЕЗД НЕ ЗАГРУЗИЛСЯ</span><p>Не удалось подготовить трассу. Попробуй ещё раз.</p><button class="primary" id="retry">Повторить</button>';$('retry').onclick=()=>location.reload();}
+applyLanguage();
+try {
+  [view] = await Promise.all([RaceRenderer.create($('race'), P, session.racers), initializePhysics()]);
+  loadGhost();
+  view.draw(session, 0.016);
+  drawMini();
+  ready = true;
+  update();
+  $('boot').hidden = true;
+  if (menuOpen && !$('help-dialog').open) $('menu-start').focus({ preventScroll: true });
+  requestAnimationFrame(frame);
+  window.Apex = {
+    getState: () => ({
+      ...session.state,
+      course: P.course.id,
+      turns: session.turns,
+      throttle: session.throttle,
+      steer: session.steer,
+      animating: !!session.animation,
+      overview: session.overview,
+      best: session.best,
+      difficulty: session.difficulty,
+      result: session.result,
+      menuOpen,
+      language: I18n.language,
+    }),
+    getCourses: () => P.courses.map(c => ({ id: c.id, name: c.name, best: readBest(c.id) })),
+    getForecast: () => structuredClone(session.forecast),
+    getSecondForecast: () => structuredClone(session.second),
+    getReview: () => structuredClone(session.review),
+    getRacers: () => structuredClone(session.racers),
+    getVisuals: () => structuredClone(session.visuals),
+    getStandings: () => R.standings(session.racers).map(r => r.id),
+    // The best-run ghost: switch, loaded track size, whether the car is drawn, where, and the gap.
+    getGhost: () => {
+      const at = view.ghostAt(session);
+      return {
+        enabled: ghostEnabled,
+        loaded: !!ghost,
+        turns: ghost?.turns ?? 0,
+        exactTurns: ghost?.exactTurns ?? null,
+        points: ghost?.points.length ?? 0,
+        visible: view.ghostVisible,
+        position: at && { x: at.x, y: at.y, heading: at.heading, done: at.done },
+        gap: ghostGap(),
+      };
+    },
+    getDiagnostics: () => ({
+      ready,
+      renderer: view.stats,
+      physics: { ...physicsStats },
+      audio: sound.stats,
+      ui: { library: 'GSAP', version: gsap.version, tweens: tweenCount },
+    }),
+  };
+  window.render_game_to_text = () =>
+    JSON.stringify({
+      course: P.course.name,
+      language: I18n.language,
+      difficulty: session.difficulty,
+      lap: session.state.lap,
+      laps: session.state.laps,
+      phase: menuOpen
+        ? 'menu'
+        : session.animation
+          ? 'moving'
+          : session.state.finished
+            ? 'finished'
+            : 'planning',
+      turn: session.turns + 1,
+      speed: kmh(session.state.v),
+      throttle: session.throttle,
+      steer: session.steer,
+      place: R.standings(session.racers).findIndex(r => r.id === 'player') + 1,
+      review: session.review,
+      integrations: window.Apex.getDiagnostics(),
+    });
+} catch (error) {
+  console.error('Race initialization failed', error);
+  loadFailed = true;
+  menuError = 'status.loadFailed';
+  $('menu-retry').hidden = false;
+  updateMenu();
+  renderBootError();
+}
