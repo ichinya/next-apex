@@ -53,6 +53,11 @@ npm run drivers        # spread of simulated drivers per course and turn length
 npm run estimates      # regenerate the average turns per lap shown in the menu
 ```
 
+To release a version, set it in `package.json` (`npm version 1.2.0 --no-git-tag-version`) and
+push to `main`. Once CI passes, it tags the commit `v1.2.0` and publishes the HTML5 build to
+itch.io with that version; a `v*` tag pushed by hand publishes too. Publishing needs the
+`BUTLER_API_KEY` repository secret.
+
 Before the first `npm run test:e2e`, install the browser with `npx playwright install chromium`.
 The browser tests build the game into `output/e2e-dist`, serve it on `127.0.0.1:4319`
 (override with `E2E_PORT`) and render WebGL in software, so no GPU is needed.

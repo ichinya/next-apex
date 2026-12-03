@@ -1,26 +1,38 @@
 name: Publish to itch.io
 
+# A version tag publishes that version. CI tags main when package.json gets a new version
+# and calls this workflow (a tag pushed by CI starts no workflows); a tag pushed by hand
+# publishes on its own. A manual run publishes the selected branch.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*']
+  workflow_call:
+    inputs:
+      tag:
+        description: Version tag to publish, such as v1.1.0
+        required: true
+        type: string
+    secrets:
+      BUTLER_API_KEY:
+        required: true
   workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: itch-next-apex-html5
-  cancel-in-progress: false
 
 jobs:
   publish:
     name: Build and publish HTML5
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    concurrency:
+      group: itch-next-apex-html5
+      cancel-in-progress: false
     steps:
       - name: Check out the selected version
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag }}
           persist-credentials: false
 
       - name: Set up Node.js
@@ -53,7 +65,7 @@ jobs:
         shell: bash
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-          GAME_VERSION: ${{ github.event.release.tag_name || github.sha }}
+          GAME_VERSION: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || github.sha }}
         run: |
           if [[ -z "$BUTLER_API_KEY" ]]; then
             echo '::error::Add the BUTLER_API_KEY repository secret before publishing.'
