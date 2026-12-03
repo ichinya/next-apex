@@ -44,6 +44,13 @@ export async function openGame(page) {
   await waitForReady(page);
 }
 
+/** Unfolds the menu's settings (difficulty, laps, turn length, ghost, sound, language). */
+export async function openSettings(page) {
+  const toggle = page.locator('#menu-more');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(page.locator('#menu-settings')).toBeVisible();
+}
+
 /** Starts (or continues) the race from the main menu. */
 export async function startRace(page) {
   await page.locator('#menu-start').click();

@@ -1,4 +1,4 @@
-import { test, expect, openGame, startRace, waitForTurnEnd } from './fixtures.mjs';
+import { test, expect, openGame, openSettings, startRace, waitForTurnEnd } from './fixtures.mjs';
 
 // 390×664 is the visible area of an iPhone in Safari; 844×390 is a phone held sideways.
 const viewports = [
@@ -55,20 +55,18 @@ for (const { width, height, mobile } of viewports)
       expect(shell.left).toBeGreaterThanOrEqual(0);
       expect(shell.right).toBeLessThanOrEqual(width);
       if (!mobile) {
-        for (const selector of [
-          '#course-selector',
-          '#difficulty-selector',
-          '#laps-selector',
-          '#turn-selector',
-          '#menu-ghost',
-          '#menu-language',
-        ])
+        for (const selector of ['#course-selector', '#menu-more', '#menu-help'])
           await expect(page.locator(selector), `${selector} is visible without scrolling`).toBeInViewport({
             ratio: 1,
           });
         expect(shell.bottom, 'the desktop menu needs no scrolling').toBeLessThanOrEqual(height);
         await expect(page.locator('.menu-track')).toBeInViewport({ ratio: 1 });
       }
+      // Unfolded, the settings scroll into view whole.
+      await openSettings(page);
+      await expect(page.locator('#menu-settings')).toBeInViewport({ ratio: 1 });
+      size = await pageSize(page);
+      expect(size.scrollWidth, 'no horizontal page scroll with the settings open').toBeLessThanOrEqual(width);
 
       await startRace(page);
       // Inside the itch.io frame on iOS the page itself cannot scroll, so the race

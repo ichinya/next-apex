@@ -290,6 +290,63 @@ body.menu-active {
 .menu-options > button:first-child {
   flex: 1;
 }
+/* Settings: the toggle names the race it sets up; the settings fold out below it. */
+.menu-more {
+  min-width: 0;
+}
+.menu-more {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.menu-more-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+.menu-more-label small {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  color: var(--menu-muted);
+}
+.menu-more-arrow {
+  transition: transform 0.15s;
+}
+.menu-more[aria-expanded='true'] {
+  border-color: #c5f46b60;
+}
+.menu-more[aria-expanded='true'] .menu-more-arrow {
+  transform: rotate(180deg);
+}
+.menu-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 380px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--menu-line);
+  border-radius: 5px;
+  background: #0d151266;
+}
+.menu-settings[hidden] {
+  display: none;
+}
+.menu-settings .race-settings {
+  margin: 0;
+}
+.menu-preferences {
+  display: flex;
+  gap: 9px;
+}
+.menu-preferences .menu-sound {
+  flex: 1;
+}
 .menu-sound {
   min-width: 112px;
 }
@@ -888,17 +945,6 @@ body.menu-active {
     gap: 12px;
   }
 }
-@media (max-width: 370px) {
-  .menu-options {
-    flex-wrap: wrap;
-  }
-  .menu-options > button:first-child {
-    flex: 1 0 100%;
-  }
-  .menu-sound {
-    flex: 1;
-  }
-}
 @media (max-width: 360px) {
   .main-menu {
     padding: 20px;
@@ -911,10 +957,9 @@ body.menu-active {
   }
 }
 /* Short portrait phones (Safari on an iPhone, the itch.io frame): Start stays on the
-   first screen. The heading takes one line, the eyebrow and the summary give way; the
-   summary stays the dialog's description for assistive technology. */
+   first screen. The heading takes one line and the summary gives way; it stays the
+   dialog's description for assistive technology. */
 @media (max-width: 700px) and (max-height: 760px) {
-  .main-menu .menu-intro > .eyebrow,
   .main-menu .menu-summary {
     display: none;
   }
@@ -956,7 +1001,8 @@ body.menu-active {
   .menu-secondary,
   .menu-language button,
   .menu-segmented button,
-  .course-selector button {
+  .course-selector button,
+  .menu-more-arrow {
     transition: none;
   }
 }

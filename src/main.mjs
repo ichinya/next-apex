@@ -495,6 +495,18 @@ $('course-selector').addEventListener('keydown', event => {
   event.preventDefault();
   if (index >= 0 && target) target.focus();
 });
+// "Tested by a bot: about 31 turns per lap." and, once the player has a record on
+// these settings, the record too.
+function estimateNote(id, average) {
+  const note = t('course.tested', { average: t('turnCount', { n: average.median }) }),
+    best = readBest(id);
+  if (!best) return note;
+  const result = t(settings.laps === 1 ? 'course.result' : 'course.resultLaps', {
+    n: t('turnCount', { n: best }),
+    laps: t('lapCount', { n: settings.laps }),
+  });
+  return `${note} ${result}`;
+}
 // Names, the average turns per lap at the chosen turn length and the row labels.
 function labelCourses() {
   for (const label of $('course-selector').querySelectorAll('.course-row-label'))
@@ -505,7 +517,7 @@ function labelCourses() {
       average = estimate(course.id);
     button.querySelector('strong').textContent = name;
     button.querySelector('small').textContent = average ? t('course.average', { n: average.median }) : '';
-    button.title = average ? t('course.averageHint') : '';
+    button.title = average ? estimateNote(course.id, average) : '';
     button.setAttribute(
       'aria-label',
       t(average ? 'course.buttonAverage' : 'course.button', {
@@ -528,13 +540,16 @@ function updateEstimate() {
   }
   $('menu-estimate-count').textContent = `≈${average.median}`;
   $('menu-estimate-word').textContent = `${I18n.plural(average.median, 'turnWord')} ${t('perLap')}`;
-  $('menu-estimate-note').textContent = t('menu.estimateNote', {
-    average: t('turnCount', { n: average.median }),
-    turn: t('seconds', { n: settings.turn }),
-    runs: E.runs,
-    fastest: t('turnCount', { n: average.fastest }),
-  });
+  $('menu-estimate-note').textContent = estimateNote(P.course.id, average);
 }
+// Difficulty, laps, turn length, ghost, sound and language stay folded under Settings:
+// a player picks a track and starts.
+$('menu-more').onclick = () => {
+  const open = $('menu-settings').hidden;
+  $('menu-settings').hidden = !open;
+  $('menu-more').setAttribute('aria-expanded', String(open));
+  if (open) $('menu-settings').scrollIntoView({ block: 'nearest' });
+};
 $('menu-estimate').onclick = () => {
   const open = $('menu-estimate-note').hidden;
   $('menu-estimate-note').hidden = !open;
@@ -561,6 +576,11 @@ function updateSettings() {
     element.innerHTML = t(element.dataset.i18nTurn, { seconds: P.TURN });
   $('boot-text').textContent = t('boot.text', { laps: capitalize(lapsInWords(laps)) });
   $('menu-eyebrow').textContent = t('menu.eyebrow', { laps: upper(lapsInWords(laps)) });
+  $('menu-more-summary').textContent = [
+    t(`difficulty.${difficulty}`),
+    t('lapCount', { n: laps }),
+    t('seconds', { n: turn }),
+  ].join(' · ');
   $('menu-laps-count').textContent = laps;
   $('menu-laps-word').textContent = I18n.plural(laps, 'lapWord');
   for (const button of $('difficulty-selector').children) {
@@ -766,7 +786,10 @@ menu.addEventListener('cancel', event => {
 });
 menu.addEventListener('keydown', event => {
   if (event.key !== 'Tab') return;
-  const buttons = [...menu.querySelectorAll('button:not([disabled]):not([hidden])')],
+  // Buttons in the folded settings are not reachable.
+  const buttons = [...menu.querySelectorAll('button:not([disabled])')].filter(
+      button => button.getClientRects().length
+    ),
     first = buttons[0],
     last = buttons.at(-1);
   if (event.shiftKey && document.activeElement === first) {

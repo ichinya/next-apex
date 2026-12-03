@@ -254,69 +254,6 @@
                 data-i18n-attr="aria-label:menu.coursesGroup"
               ></div>
             </div>
-            <div class="race-settings">
-              <div class="race-setting">
-                <span class="eyebrow" id="difficulty-label" data-i18n="menu.difficulty">DIFFICULTY</span>
-                <div
-                  id="difficulty-selector"
-                  class="menu-segmented"
-                  role="group"
-                  aria-labelledby="difficulty-label"
-                >
-                  <button
-                    type="button"
-                    data-difficulty="easy"
-                    aria-pressed="false"
-                    data-i18n="difficulty.easy"
-                  >
-                    Easy</button
-                  ><button
-                    type="button"
-                    data-difficulty="normal"
-                    aria-pressed="true"
-                    data-i18n="difficulty.normal"
-                  >
-                    Normal</button
-                  ><button
-                    type="button"
-                    data-difficulty="hard"
-                    aria-pressed="false"
-                    data-i18n="difficulty.hard"
-                  >
-                    Hard
-                  </button>
-                </div>
-              </div>
-              <div class="race-setting">
-                <span class="eyebrow" id="laps-label" data-i18n="menu.laps">LAPS</span>
-                <div id="laps-selector" class="menu-segmented" role="group" aria-labelledby="laps-label">
-                  <button type="button" data-laps="1" aria-pressed="true">1</button
-                  ><button type="button" data-laps="3" aria-pressed="false">3</button>
-                </div>
-              </div>
-              <div class="race-setting race-setting-turn">
-                <span class="eyebrow" id="turn-label" data-i18n="menu.turn">TURN LENGTH</span>
-                <div id="turn-selector" class="menu-segmented" role="group" aria-labelledby="turn-label">
-                  <button type="button" data-turn="1.2" aria-pressed="true">1.2 s</button
-                  ><button type="button" data-turn="1.6" aria-pressed="false">1.6 s</button
-                  ><button type="button" data-turn="2" aria-pressed="false">2 s</button>
-                </div>
-              </div>
-              <div class="race-setting race-setting-ghost">
-                <span class="eyebrow" id="ghost-label" data-i18n="menu.ghostLabel">GHOST</span>
-                <button
-                  id="menu-ghost"
-                  type="button"
-                  class="menu-secondary menu-ghost"
-                  aria-label="Best-run ghost"
-                  data-i18n-attr="aria-label:menu.ghost"
-                  aria-pressed="true"
-                >
-                  <span class="menu-ghost-dot" aria-hidden="true"></span
-                  ><strong id="menu-ghost-state">ON</strong>
-                </button>
-              </div>
-            </div>
             <nav class="menu-actions" aria-label="Main menu" data-i18n-attr="aria-label:menu.nav">
               <button
                 id="menu-start"
@@ -331,9 +268,89 @@
                 <span data-i18n="menu.new">New race</span> <span aria-hidden="true">↻</span>
               </button>
               <div class="menu-options">
-                <button id="menu-help" class="menu-secondary">
-                  <span data-i18n="help.open">How to play</span> <span aria-hidden="true">?</span></button
-                ><button
+                <button
+                  id="menu-more"
+                  type="button"
+                  class="menu-secondary menu-more"
+                  aria-expanded="false"
+                  aria-controls="menu-settings"
+                >
+                  <span class="menu-more-label"
+                    ><span data-i18n="menu.settings">Settings</span>
+                    <small id="menu-more-summary"></small></span
+                  ><span class="menu-more-arrow" aria-hidden="true">▾</span></button
+                ><button id="menu-help" class="menu-secondary">
+                  <span data-i18n="help.open">How to play</span> <span aria-hidden="true">?</span>
+                </button>
+              </div>
+            </nav>
+            <!-- Folded away: a player picks a track and starts. -->
+            <div id="menu-settings" class="menu-settings" hidden>
+              <div class="race-settings">
+                <div class="race-setting">
+                  <span class="eyebrow" id="difficulty-label" data-i18n="menu.difficulty">DIFFICULTY</span>
+                  <div
+                    id="difficulty-selector"
+                    class="menu-segmented"
+                    role="group"
+                    aria-labelledby="difficulty-label"
+                  >
+                    <button
+                      type="button"
+                      data-difficulty="easy"
+                      aria-pressed="false"
+                      data-i18n="difficulty.easy"
+                    >
+                      Easy</button
+                    ><button
+                      type="button"
+                      data-difficulty="normal"
+                      aria-pressed="true"
+                      data-i18n="difficulty.normal"
+                    >
+                      Normal</button
+                    ><button
+                      type="button"
+                      data-difficulty="hard"
+                      aria-pressed="false"
+                      data-i18n="difficulty.hard"
+                    >
+                      Hard
+                    </button>
+                  </div>
+                </div>
+                <div class="race-setting">
+                  <span class="eyebrow" id="laps-label" data-i18n="menu.laps">LAPS</span>
+                  <div id="laps-selector" class="menu-segmented" role="group" aria-labelledby="laps-label">
+                    <button type="button" data-laps="1" aria-pressed="true">1</button
+                    ><button type="button" data-laps="3" aria-pressed="false">3</button>
+                  </div>
+                </div>
+                <div class="race-setting race-setting-turn">
+                  <span class="eyebrow" id="turn-label" data-i18n="menu.turn">TURN LENGTH</span>
+                  <div id="turn-selector" class="menu-segmented" role="group" aria-labelledby="turn-label">
+                    <button type="button" data-turn="1.2" aria-pressed="true">1.2 s</button
+                    ><button type="button" data-turn="1.6" aria-pressed="false">1.6 s</button
+                    ><button type="button" data-turn="2" aria-pressed="false">2 s</button>
+                  </div>
+                </div>
+                <div class="race-setting race-setting-ghost">
+                  <span class="eyebrow" id="ghost-label" data-i18n="menu.ghostLabel">GHOST</span>
+                  <button
+                    id="menu-ghost"
+                    type="button"
+                    class="menu-secondary menu-ghost"
+                    aria-label="Best-run ghost"
+                    data-i18n-attr="aria-label:menu.ghost"
+                    aria-pressed="true"
+                  >
+                    <span class="menu-ghost-dot" aria-hidden="true"></span
+                    ><strong id="menu-ghost-state">ON</strong>
+                  </button>
+                </div>
+              </div>
+              <div class="menu-preferences">
+                <button
                   id="menu-sound"
                   class="menu-secondary menu-sound"
                   aria-label="Sound"
@@ -368,7 +385,7 @@
                   </button>
                 </div>
               </div>
-            </nav>
+            </div>
             <p id="menu-status" class="menu-status" role="status" aria-live="polite" data-state="loading">
               Preparing the track and cars…
             </p>

@@ -13,6 +13,8 @@ the next turn allows.
   Marathon). Arrow keys move between the cards, up to the shorter rows and down to the longer.
 - Every track shows its average turns per lap for the chosen turn length, from bot
   simulations (see below); click the number beside the map for where it comes from.
+- The menu is a track and Start: difficulty, laps, turn length, the ghost, sound and language
+  fold out under Settings.
 - Three bot opponents on Easy, Normal or Hard; races of 1 or 3 laps.
 - Turns of 1.2, 1.6 or 2 seconds: longer turns mean fewer turns per lap but coarser control.
   Records and ghosts are kept separately for each turn length.

@@ -3,6 +3,7 @@ import {
   expect,
   CYRILLIC,
   openGame,
+  openSettings,
   waitForReady,
   startRace,
   gameState,
@@ -17,6 +18,7 @@ test('switching RU ↔ EN re-renders the interface and persists across reloads',
   await expect(page.locator('#menu-start-label')).toHaveText('Start race');
   await expect(languageButton(page, 'en')).toHaveAttribute('aria-pressed', 'true');
 
+  await openSettings(page);
   await languageButton(page, 'ru').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   await expect(languageButton(page, 'ru')).toHaveAttribute('aria-pressed', 'true');
@@ -40,6 +42,7 @@ test('switching RU ↔ EN re-renders the interface and persists across reloads',
   await page.keyboard.press('Escape');
   await expect(page.locator('#main-menu')).toBeVisible();
   await expect(page.locator('#menu-start-label')).toHaveText('Продолжить гонку');
+  await openSettings(page);
   await languageButton(page, 'en').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('#menu-start-label')).toHaveText('Continue race');
