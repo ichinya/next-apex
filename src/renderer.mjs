@@ -81,6 +81,10 @@ export class RaceRenderer {
     this.camera = new THREE.OrthographicCamera(-40, 40, 30, -30, 0.1, 350);
     this.target = { x: 40, y: 82, z: 1 };
     this.predictions = new THREE.Group();
+    // Forecast materials live as long as the renderer: disposing the last material of
+    // a kind deletes its shader program, and compiling it again mid-race froze turns
+    // for seconds with software WebGL.
+    this.forecastMaterials = new Map();
     this.labels = [];
     this.ghostTrack = null;
     this.ghostEnabled = true;
@@ -140,6 +144,21 @@ export class RaceRenderer {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.canvas);
     this.resize();
+    this.precompile();
+  }
+  // Compile the shaders of every material in the scene while the track loads, hidden
+  // and off-screen ones included (the gate cones, the ghost, scenery the camera has
+  // not reached): compiled on first sight they froze a turn mid-race for seconds with
+  // software WebGL. The scene is drawn into the composer's buffer, not the screen,
+  // and the shaders differ, so they are compiled for that buffer.
+  precompile() {
+    const target = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.composer.inputBuffer);
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.setRenderTarget(target);
+    // Software WebGL links a program when it is first checked, which three.js does on
+    // first use: check them all now.
+    for (const program of this.renderer.info.programs) program.getUniforms();
   }
   /** Display names come from RaceI18n by racer id; call again after a language switch. */
   updateLabels() {
@@ -222,6 +241,7 @@ export class RaceRenderer {
     this.first = this.second = null;
     this.started = false;
     disposeScene(previous);
+    this.precompile();
     this.invalidate();
   }
   resize() {
@@ -230,9 +250,7 @@ export class RaceRenderer {
     this.height = Math.max(1, box.height);
     this.renderer.setSize(this.width, this.height, false);
     this.composer.setSize(this.width, this.height);
-    this.predictions.traverse(o => {
-      if (o.material?.resolution) o.material.resolution.set(this.width, this.height);
-    });
+    for (const material of this.forecastMaterials.values()) material.resolution?.set(this.width, this.height);
     this.invalidate();
   }
   invalidate() {
@@ -247,32 +265,36 @@ export class RaceRenderer {
     this.invalidate();
     this.first = first;
     this.second = second;
-    this.predictions.traverse(o => {
-      o.geometry?.dispose();
-      o.material?.dispose();
-    });
+    this.predictions.traverse(o => o.geometry?.dispose());
     this.predictions.clear();
+    const material = (key, create) => {
+      if (!this.forecastMaterials.has(key)) this.forecastMaterials.set(key, create());
+      return this.forecastMaterials.get(key);
+    };
     [first, second].forEach((path, index) => {
       if (!path) return;
       // Segments are coloured by surface: road, grass (amber) or guardrail contact (red).
       const surface = s => (s.wall ? 'wall' : s.offroad ? 'grass' : 'road');
       const draw = (samples, kind) => {
         if (samples.length < 2) return;
-        const material = new LineMaterial({
-          color: kind === 'wall' ? WALL_COLOR : kind === 'grass' ? '#f5b76f' : index ? '#b7e4ed' : '#d7ff85',
-          transparent: true,
-          opacity: index ? 0.43 : 0.95,
-          linewidth: index ? 2 : 2.8,
-          dashed: true,
-          dashSize: index ? 0.28 : 0.8,
-          gapSize: index ? 0.5 : 0.55,
-          depthTest: false,
-          depthWrite: false,
-        });
-        material.resolution.set(this.width, this.height);
         const line = new Line2(
           new LineGeometry().setPositions(samples.flatMap(s => [s.x * S, 0.18, s.y * S])),
-          material
+          material(`line ${index} ${kind}`, () => {
+            const line = new LineMaterial({
+              color:
+                kind === 'wall' ? WALL_COLOR : kind === 'grass' ? '#f5b76f' : index ? '#b7e4ed' : '#d7ff85',
+              transparent: true,
+              opacity: index ? 0.43 : 0.95,
+              linewidth: index ? 2 : 2.8,
+              dashed: true,
+              dashSize: index ? 0.28 : 0.8,
+              gapSize: index ? 0.5 : 0.55,
+              depthTest: false,
+              depthWrite: false,
+            });
+            line.resolution.set(this.width, this.height);
+            return line;
+          })
         );
         line.computeLineDistances();
         line.renderOrder = 10;
@@ -297,15 +319,20 @@ export class RaceRenderer {
           [2.1, 0.15, 1.0],
           [-2.1, 0.15, 1.0],
         ].map(p => new THREE.Vector3(...p));
-      const ghost = new THREE.LineLoop(
-        new THREE.BufferGeometry().setFromPoints(points),
-        new THREE.LineBasicMaterial({
-          color: pathColor(path, index),
-          transparent: true,
-          opacity: index ? 0.3 : 0.7,
-          depthTest: false,
-        })
-      );
+      const color = pathColor(path, index),
+        ghost = new THREE.LineLoop(
+          new THREE.BufferGeometry().setFromPoints(points),
+          material(
+            `outline ${index} ${color}`,
+            () =>
+              new THREE.LineBasicMaterial({
+                color,
+                transparent: true,
+                opacity: index ? 0.3 : 0.7,
+                depthTest: false,
+              })
+          )
+        );
       ghost.position.set(end.x * S, 0, end.y * S);
       ghost.rotation.y = -end.heading;
       ghost.renderOrder = 11;
