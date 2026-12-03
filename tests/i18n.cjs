@@ -191,7 +191,23 @@ for (const course of courses) {
 }
 assert.deepEqual(
   courses.map(c => c.en.name),
-  ['Forest Ring', 'Golden Arc', 'Stone Serpentine']
+  [
+    'Birch Sprint',
+    'Sand Quarry',
+    'Red Canyon',
+    'Forest Ring',
+    'Golden Arc',
+    'Stone Serpentine',
+    'Alpine Pass',
+    'Steppe Highway',
+    'Twilight Marathon',
+  ]
+);
+// Turn lengths use the decimal separator of the language.
+assert.equal(t('turnLength', { n: 1.6 }), 'ход 1,6 с');
+assert.equal(
+  t('raceLength', { laps: t('lapCount', { n: 3 }), turn: t('turnLength', { n: 2 }) }),
+  '3 круга, ход 2 с'
 );
 console.log(
   `PASS: i18n — ${keys.length} keys in ${languages.join('/')}, ${used.size} used keys, plural and number formats`

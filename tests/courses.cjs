@@ -12,7 +12,13 @@ const assert = require('node:assert/strict'),
     reports = [],
     difficulty = {},
     threeLaps = {};
-  assert.equal(new Set(P.courses.map(c => c.id)).size, 3);
+  assert.equal(new Set(P.courses.map(c => c.id)).size, 9);
+  assert.deepEqual(
+    P.courses.map(c => c.size),
+    ['short', 'short', 'short', 'medium', 'medium', 'medium', 'long', 'long', 'long'],
+    'Three rows of three: short, medium, long'
+  );
+  assert.equal(new Set(P.courses.map(c => c.number)).size, 9);
   const forest = P.track;
   assert.throws(() => P.setCourse('missing'), /Unknown course/);
   assert.equal(P.track, forest);
@@ -48,6 +54,25 @@ const assert = require('node:assert/strict'),
         'Road fits inside the world'
       );
     }
+    // Separate parts of the road (farther apart along it than a half turn of the
+    // rail radius) keep their rails apart, so no shortcut opens between them.
+    const track = P.track,
+      rails = 2 * P.RAIL_OFFSET;
+    for (let i = 0; i < track.length; i += 2)
+      for (let j = i + 2; j < track.length; j += 2) {
+        const along = Math.min(track[j].s - track[i].s, P.length - track[j].s + track[i].s);
+        if (along > Math.PI * P.RAIL_OFFSET)
+          assert.ok(
+            Math.hypot(track[i].x - track[j].x, track[i].y - track[j].y) > rails + 20,
+            `${course.id}: road at ${Math.round(track[i].s)} and ${Math.round(track[j].s)} stays apart`
+          );
+      }
+    // The grid stands on a straight: the road turns less than 30° behind the line.
+    for (let s = -130; s <= 40; s += 5)
+      assert.ok(
+        Math.abs(P.angleDiff(P.at(s).angle, P.at(0).angle)) < Math.PI / 6,
+        `${course.id}: straight at the start (${s})`
+      );
     const session = new Session({ seed: 21 }),
       initial = structuredClone(session.racers),
       finishTurns = {},

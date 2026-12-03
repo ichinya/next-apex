@@ -43,9 +43,9 @@ export default [
     files: ['src/**/*.mjs'],
     languageOptions: { sourceType: 'module', globals: globals.browser },
   },
-  // Node unit tests.
+  // Node unit tests and command-line tools.
   {
-    files: ['tests/**/*.cjs'],
+    files: ['tests/**/*.cjs', 'tools/**/*.cjs'],
     languageOptions: { sourceType: 'commonjs', globals: globals.node },
   },
   // Playwright specs run in node; page.evaluate() callbacks run in the page.

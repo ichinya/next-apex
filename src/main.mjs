@@ -1,5 +1,6 @@
 import './i18n.js';
 import './courses.js';
+import './estimates.js';
 import './physics.js';
 import './race.js';
 import './planning.js';
@@ -15,6 +16,7 @@ const P = globalThis.RacePhysics,
   T = globalThis.RacePlanning,
   G = globalThis.RaceGhost,
   I18n = globalThis.RaceI18n,
+  E = globalThis.RaceEstimates,
   { t } = I18n,
   $ = id => document.getElementById(id);
 const languageKey = 'apex-language';
@@ -34,45 +36,56 @@ const controlName = (type, value) => t(`${type}.${value + 2}`),
   upper = text => text.toLocaleUpperCase(I18n.locale);
 const kmh = v => Math.round(v * P.TUNING.KMH),
   reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Race settings chosen in the menu; both are saved and passed to every new race.
+// Race settings chosen in the menu; all are saved and passed to every new race.
+// Turn lengths are seconds; a longer turn means fewer turns per lap but coarser control.
 const lapOptions = [1, 3],
-  settings = { difficulty: 'normal', laps: 1 },
-  settingKeys = { difficulty: 'apex-difficulty', laps: 'apex-laps' };
+  turnOptions = P.TUNING.TURN_OPTIONS,
+  settings = { difficulty: 'normal', laps: 1, turn: P.TUNING.TURN },
+  settingKeys = { difficulty: 'apex-difficulty', laps: 'apex-laps', turn: 'apex-turn' };
 try {
   const difficulty = localStorage.getItem(settingKeys.difficulty),
-    laps = Number(localStorage.getItem(settingKeys.laps));
+    laps = Number(localStorage.getItem(settingKeys.laps)),
+    turn = Number(localStorage.getItem(settingKeys.turn));
   if (R.DIFFICULTIES.includes(difficulty)) settings.difficulty = difficulty;
   if (lapOptions.includes(laps)) settings.laps = laps;
+  if (turnOptions.includes(turn)) settings.turn = turn;
 } catch {}
-// Records are exact turns (one decimal) per course and lap count. Version 1 kept
-// whole turns of one-lap races; it is still read as the one-lap record.
-const bestKey = (id, laps) => `apex-best-v2-${id}-${laps}`,
+// Records are exact turns (one decimal) per course, lap count and turn length; the
+// standard turn keeps the keys it had before turn lengths could be chosen. Version 1
+// kept whole turns of one-lap races; it is still read as the one-lap record.
+const turnSuffix = turn => (turn === P.TUNING.TURN ? '' : `-t${turn}`),
+  bestKey = (id, laps, turn = settings.turn) => `apex-best-v2-${id}-${laps}${turnSuffix(turn)}`,
   legacyBestKey = id => (id === 'forest' ? 'apex-forest-best-v1' : `apex-${id}-best-v1`);
-function readBest(id, laps = settings.laps) {
+// Turns one lap takes from a standing start at a turn length, from simulations
+// (tools/estimates.cjs): median of simulated players and the fastest line, or null.
+const estimate = (id, turn = settings.turn) => E?.courses[id]?.[String(turn)] ?? null;
+function readBest(id, laps = settings.laps, turn = settings.turn) {
   const read = key => {
     const raw = localStorage.getItem(key),
       value = Number(raw);
     return raw !== null && Number.isFinite(value) && value > 0 ? value : null;
   };
   try {
-    return read(bestKey(id, laps)) ?? (laps === 1 ? read(legacyBestKey(id)) : null);
+    return (
+      read(bestKey(id, laps, turn)) ?? (laps === 1 && turn === P.TUNING.TURN ? read(legacyBestKey(id)) : null)
+    );
   } catch {
     return null;
   }
 }
-function saveBest(id, laps, value) {
+function saveBest(id, laps, turn, value) {
   try {
-    localStorage.setItem(bestKey(id, laps), String(value));
+    localStorage.setItem(bestKey(id, laps, turn), String(value));
   } catch {}
 }
 // The best run's line, saved with every new record as RaceGhost text (about 40 characters
 // per turn). It is shown only while it matches the stored record; older records have none.
-const ghostKey = (id, laps) => `apex-ghost-v1-${id}-${laps}`,
+const ghostKey = (id, laps, turn = settings.turn) => `apex-ghost-v1-${id}-${laps}${turnSuffix(turn)}`,
   ghostEnabledKey = 'apex-ghost-enabled';
-function readGhost(id = P.course.id, laps = settings.laps) {
+function readGhost(id = P.course.id, laps = settings.laps, turn = settings.turn) {
   try {
-    const track = G.deserialize(localStorage.getItem(ghostKey(id, laps))),
-      best = readBest(id, laps);
+    const track = G.deserialize(localStorage.getItem(ghostKey(id, laps, turn))),
+      best = readBest(id, laps, turn);
     return track?.course === id &&
       track.laps === laps &&
       best !== null &&
@@ -83,8 +96,8 @@ function readGhost(id = P.course.id, laps = settings.laps) {
     return null;
   }
 }
-function saveGhost(track) {
-  const key = ghostKey(track.course, track.laps);
+function saveGhost(track, turn) {
+  const key = ghostKey(track.course, track.laps, turn);
   try {
     localStorage.setItem(key, G.serialize(track));
   } catch {
@@ -102,6 +115,7 @@ const session = new globalThis.RaceSession({
     best: readBest(P.course.id),
     difficulty: settings.difficulty,
     laps: settings.laps,
+    turn: settings.turn,
   }),
   sound = new RaceSound();
 try {
@@ -270,7 +284,7 @@ function renderFinish() {
   if (!session.state.finished || !result) return;
   const place = result.place;
   $('finish-course').textContent = t('finish.course', {
-    course: `${upper(I18n.localize(P.course, 'name'))} · ${upper(t('lapCount', { n: session.laps }))}`,
+    course: `${upper(I18n.localize(P.course, 'name'))} · ${upper(raceLength(session.laps, session.turn))}`,
   });
   $('finish-title').textContent =
     place === 1 ? t('finish.win') : t('finish.place', { place: I18n.ordinal(place) });
@@ -291,8 +305,8 @@ function finishTurn() {
     tween($('position'), { scale: 1.2 }, { scale: 1, duration: 0.35, ease: 'back.out(2)' });
   if (session.state.finished && session.result) {
     if (session.result.newBest) {
-      saveBest(P.course.id, session.laps, session.result.exactTurns);
-      saveGhost(session.recording);
+      saveBest(P.course.id, session.laps, session.turn, session.result.exactTurns);
+      saveGhost(session.recording, session.turn);
     }
     renderFinish();
     $('finish').hidden = false;
@@ -355,14 +369,12 @@ function updateMenu() {
   );
   $('menu-new').hidden = !raceStarted || finished;
   $('course-change-note').hidden = !raceStarted || finished;
-  for (const button of $('course-selector').children) {
+  for (const button of $('course-selector').querySelectorAll('button')) {
     button.disabled = !ready;
     button.setAttribute('aria-pressed', button.dataset.course === P.course.id);
-    const record = readBest(button.dataset.course);
-    button.querySelector('small').textContent = record ? t('turnCount', { n: record }) : t('record.none');
   }
   $('menu-best').textContent = session.best
-    ? t('menu.best', { n: session.best, laps: t('lapCount', { n: settings.laps }) })
+    ? t('menu.best', { n: session.best, laps: raceLength(settings.laps, settings.turn) })
     : t('menu.bestNone');
   updateSettings();
   $('menu-status').dataset.state = menuError ? 'error' : ready ? 'ready' : 'loading';
@@ -444,6 +456,7 @@ async function chooseCourse(id) {
     sound.play('select');
     if (menuOpen && !$('help-dialog').open && [document.body, menu].includes(document.activeElement))
       $('course-selector').querySelector(`[data-course="${id}"]`).focus({ preventScroll: true });
+    updateEstimate();
   } catch (error) {
     console.error('Course loading failed', error);
     P.setCourse(previous);
@@ -453,41 +466,99 @@ async function chooseCourse(id) {
     update();
   }
 }
-for (const course of P.courses) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.dataset.course = course.id;
-  button.style.setProperty('--course-accent', course.theme.accent);
-  button.innerHTML = `<span class="course-number">${course.number} ↗</span><strong></strong><small></small>`;
-  button.onclick = () => chooseCourse(course.id);
-  $('course-selector').appendChild(button);
+// Three rows: short courses on top, long ones at the bottom.
+const courseSizes = ['short', 'medium', 'long'];
+for (const size of courseSizes) {
+  const label = document.createElement('span');
+  label.className = 'course-row-label';
+  label.dataset.size = size;
+  label.setAttribute('aria-hidden', 'true');
+  $('course-selector').appendChild(label);
+  for (const course of P.courses.filter(c => c.size === size)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.course = course.id;
+    button.style.setProperty('--course-accent', course.theme.accent);
+    button.innerHTML = `<span class="course-number">${course.number}<span class="course-arrow"> ↗</span></span><strong></strong><small></small>`;
+    button.onclick = () => chooseCourse(course.id);
+    $('course-selector').appendChild(button);
+  }
 }
+// Arrow keys move between the cards: left and right along a row, up to the shorter
+// courses and down to the longer ones. Enter or Space chooses.
+$('course-selector').addEventListener('keydown', event => {
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[event.key];
+  if (!step) return;
+  const buttons = [...$('course-selector').querySelectorAll('button')],
+    index = buttons.indexOf(document.activeElement),
+    target = buttons[index + step];
+  event.preventDefault();
+  if (index >= 0 && target) target.focus();
+});
+// Names, the average turns per lap at the chosen turn length and the row labels.
 function labelCourses() {
-  for (const button of $('course-selector').children) {
+  for (const label of $('course-selector').querySelectorAll('.course-row-label'))
+    label.textContent = t(`size.${label.dataset.size}`);
+  for (const button of $('course-selector').querySelectorAll('button')) {
     const course = P.courses.find(c => c.id === button.dataset.course),
-      name = I18n.localize(course, 'name');
+      name = I18n.localize(course, 'name'),
+      average = estimate(course.id);
     button.querySelector('strong').textContent = name;
+    button.querySelector('small').textContent = average ? t('course.average', { n: average.median }) : '';
+    button.title = average ? t('course.averageHint') : '';
     button.setAttribute(
       'aria-label',
-      t('course.button', {
+      t(average ? 'course.buttonAverage' : 'course.button', {
         number: course.number,
         name,
         kind: I18n.localize(course, 'kind').toLocaleLowerCase(I18n.locale),
+        average: average && t('turnCount', { n: average.median }),
       })
     );
   }
 }
+// The average for the chosen course and turn length beside the map; the button on the
+// number opens a note on where it comes from.
+function updateEstimate() {
+  const average = estimate(P.course.id);
+  $('menu-estimate').hidden = !average;
+  if (!average) {
+    $('menu-estimate-note').hidden = true;
+    return;
+  }
+  $('menu-estimate-count').textContent = `≈${average.median}`;
+  $('menu-estimate-word').textContent = `${I18n.plural(average.median, 'turnWord')} ${t('perLap')}`;
+  $('menu-estimate-note').textContent = t('menu.estimateNote', {
+    average: t('turnCount', { n: average.median }),
+    turn: t('seconds', { n: settings.turn }),
+    runs: E.runs,
+    fastest: t('turnCount', { n: average.fastest }),
+  });
+}
+$('menu-estimate').onclick = () => {
+  const open = $('menu-estimate-note').hidden;
+  $('menu-estimate-note').hidden = !open;
+  $('menu-estimate').setAttribute('aria-expanded', String(open));
+};
 const lapsInWords = n =>
     `laps.words.${n}` in I18n.messages[I18n.language] ? t(`laps.words.${n}`) : t('lapCount', { n }),
-  capitalize = text => text.charAt(0).toLocaleUpperCase(I18n.locale) + text.slice(1);
-// Texts that depend on the lap count and difficulty, and the menu selectors' state.
+  capitalize = text => text.charAt(0).toLocaleUpperCase(I18n.locale) + text.slice(1),
+  // "1 lap", or "1 lap, 1.6 s turns" when the turn is not the standard one.
+  raceLength = (laps, turn) =>
+    turn === P.TUNING.TURN
+      ? t('lapCount', { n: laps })
+      : t('raceLength', { laps: t('lapCount', { n: laps }), turn: t('turnLength', { n: turn }) });
+// Texts that depend on the lap count, difficulty and turn length, and the menu selectors' state.
 function updateSettings() {
-  const { laps, difficulty } = settings,
+  const { laps, difficulty, turn } = settings,
     level = t(`difficulty.${difficulty}`).toLocaleLowerCase(I18n.locale);
   $('topbar-field').textContent = t('topbar.field', {
-    laps: t('lapCount', { n: laps }),
+    laps: raceLength(laps, turn),
     difficulty: t('difficulty.summary', { level }),
   });
+  $('forecast-duration').textContent = t('forecast.duration', { n: P.TURN });
+  for (const element of document.querySelectorAll('[data-i18n-turn]'))
+    element.innerHTML = t(element.dataset.i18nTurn, { seconds: P.TURN });
   $('boot-text').textContent = t('boot.text', { laps: capitalize(lapsInWords(laps)) });
   $('menu-eyebrow').textContent = t('menu.eyebrow', { laps: upper(lapsInWords(laps)) });
   $('menu-laps-count').textContent = laps;
@@ -501,8 +572,34 @@ function updateSettings() {
     button.setAttribute('aria-pressed', Number(button.dataset.laps) === laps);
     button.setAttribute('aria-label', t('lapCount', { n: Number(button.dataset.laps) }));
   }
+  // Each length with the average turns per lap it gives on the chosen course.
+  for (const button of $('turn-selector').children) {
+    const value = Number(button.dataset.turn),
+      average = estimate(P.course.id, value),
+      seconds = document.createElement('span');
+    button.disabled = !ready;
+    button.setAttribute('aria-pressed', value === turn);
+    seconds.textContent = t('seconds', { n: value });
+    button.replaceChildren(seconds);
+    if (average) {
+      const turns = document.createElement('small');
+      turns.textContent = `≈${average.median}`;
+      button.append(turns);
+    }
+    button.setAttribute(
+      'aria-label',
+      average
+        ? t('turnOption', {
+            seconds: t('seconds', { n: value }),
+            average: t('turnCount', { n: average.median }),
+          })
+        : t('turnLength', { n: value })
+    );
+  }
+  labelCourses();
+  updateEstimate();
 }
-// Like a course change, a new difficulty or lap count discards the current race.
+// Like a course change, a new difficulty, lap count or turn length discards the current race.
 function chooseSetting(name, value) {
   if (!ready || !menuOpen || settings[name] === value) return;
   settings[name] = value;
@@ -512,7 +609,12 @@ function chooseSetting(name, value) {
   menuError = null;
   session.animation = null;
   raceStarted = false;
-  reset({ difficulty: settings.difficulty, laps: settings.laps, best: readBest(P.course.id) });
+  reset({
+    difficulty: settings.difficulty,
+    laps: settings.laps,
+    turn: settings.turn,
+    best: readBest(P.course.id),
+  });
   drawMini();
   update();
   updateMenu();
@@ -523,6 +625,8 @@ for (const button of $('difficulty-selector').children)
   button.onclick = () => chooseSetting('difficulty', button.dataset.difficulty);
 for (const button of $('laps-selector').children)
   button.onclick = () => chooseSetting('laps', Number(button.dataset.laps));
+for (const button of $('turn-selector').children)
+  button.onclick = () => chooseSetting('turn', Number(button.dataset.turn));
 function openMenu() {
   if (menuOpen) return;
   menuPausedAt = performance.now();
@@ -864,6 +968,7 @@ try {
       difficulty: session.difficulty,
       lap: session.state.lap,
       laps: session.state.laps,
+      turnLength: P.TURN,
       phase: menuOpen
         ? 'menu'
         : session.animation

@@ -7,9 +7,11 @@
   const freshSeed = () => Math.floor(Math.random() * 0x100000000);
   // One race of the player against three bots.
   //   new RaceSession(best)  best: record in exact turns (number) or null
-  //   new RaceSession({ best, difficulty, laps, seed })
+  //   new RaceSession({ best, difficulty, laps, turn, seed })
+  // turn is the length of a planning turn in seconds (P.TUNING.TURN by default);
+  // the session applies it to the physics with P.setTurn on every reset.
   // A seed given here is used for every reset (replays, tests); without one each
-  // reset draws a fresh seed. reset({ difficulty, laps, seed }) changes the
+  // reset draws a fresh seed. reset({ difficulty, laps, turn, seed }) changes the
   // settings for the next race; a seed passed to reset applies to that race only.
   // When the player finishes, result = { turns, exactTurns, place, finishTime,
   // newBest } and best keeps the lowest exactTurns (one decimal).
@@ -23,6 +25,7 @@
       this.best = o.best ?? null;
       this.difficulty = o.difficulty ?? 'normal';
       this.laps = o.laps ?? 1;
+      this.turn = o.turn ?? P.TUNING.TURN;
       this.fixedSeed = o.seed ?? null;
       this.seed = null;
       this.animation = null;
@@ -107,9 +110,13 @@
       if (this.animation) return false;
       const difficulty = options.difficulty ?? this.difficulty,
         laps = options.laps ?? this.laps,
+        turn = options.turn ?? this.turn,
         seed = options.seed ?? this.fixedSeed ?? freshSeed();
       // Builds first so invalid options throw without touching the session.
-      this.racers = R.grid({ seed, difficulty, laps });
+      const racers = R.grid({ seed, difficulty, laps });
+      P.setTurn(turn);
+      this.racers = racers;
+      this.turn = turn;
       this.difficulty = difficulty;
       this.laps = laps;
       this.seed = seed;

@@ -8,7 +8,8 @@
   const TUNING = Object.freeze({
     // Clock
     DT: 1 / 60, // s, fixed physics step
-    TURN: 1.2, // s per planning turn (72 steps)
+    TURN: 1.2, // s per planning turn by default (72 steps); see setTurn()
+    TURN_OPTIONS: Object.freeze([1.2, 1.6, 2]), // s, the turn lengths offered in the menu
     KMH: 1.08, // km/h per unit/s (0.3 m * 3.6)
     // Longitudinal
     MAX_SPEED: 215, // units/s, hard cap (232 km/h)
@@ -55,10 +56,18 @@
     WALL_KEEP: 0.85,
     WALL_FRICTION: 0.25,
   });
-  const { DT, TURN, MAX_SPEED } = TUNING;
+  const { DT, MAX_SPEED } = TUNING;
   const courses = root.RaceCourses || (typeof require === 'function' ? require('./courses.js') : null),
     cache = new Map();
   let course, track, length, spatial, gates, bounds, WIDTH;
+  // Planning turn length of the current race, a whole number of physics steps.
+  let turn = TUNING.TURN;
+  function setTurn(seconds) {
+    const steps = Math.round(seconds / DT);
+    if (!Number.isFinite(seconds) || steps < 1 || Math.abs(steps * DT - seconds) > 1e-9)
+      throw new Error(`Invalid turn length: ${seconds}`);
+    turn = steps * DT;
+  }
   function setCourse(id) {
     const selected = courses.find(c => c.id === id);
     if (!selected) throw new Error(`Unknown course: ${id}`);
@@ -310,7 +319,7 @@
   function simulate(state, throttle, steer) {
     let s = { ...state };
     const samples = [{ ...s, offroad: nearest(s.x, s.y).distance > WIDTH / 2 }],
-      count = Math.round(TURN / DT);
+      count = Math.round(turn / DT);
     let distance = 0,
       wallHits = 0,
       wallLoss = 0;
@@ -339,7 +348,10 @@
   const api = {
     TUNING,
     DT,
-    TURN,
+    get TURN() {
+      return turn;
+    },
+    setTurn,
     MAX_SPEED,
     courses,
     setCourse,

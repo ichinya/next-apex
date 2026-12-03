@@ -195,7 +195,7 @@ export async function createScenery(P, racers) {
       z: z * S,
       r: r * S,
       h: 3.2 + random() * 4.5,
-      pine: random() < (P.course.id === 'serpentine' ? 0.8 : 0.24),
+      pine: random() < (theme.pines ?? 0.24),
       tint: random(),
     });
   }

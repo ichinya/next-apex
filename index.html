@@ -179,7 +179,7 @@
         <div class="forecast">
           <div class="forecast-head">
             <span class="eyebrow" data-i18n="forecast.head">1 · SELECTED MOVE</span
-            ><span data-i18n="forecast.duration">1.2 s</span>
+            ><span id="forecast-duration">1.2 s</span>
           </div>
           <div class="forecast-stats">
             <div><strong id="distance">0</strong><span data-i18n="forecast.meters">meters</span></div>
@@ -222,7 +222,7 @@
               ><strong>Next Apex</strong><span data-i18n="brand.subtitle">TURN-BASED RACING</span></span
             ></span
           ><span class="menu-edition" id="menu-edition" data-i18n="menu.edition"
-            >THREE TRACKS / ONE WINNER</span
+            >NINE TRACKS / ONE WINNER</span
           >
         </div>
         <div class="menu-grid">
@@ -294,16 +294,28 @@
                   ><button type="button" data-laps="3" aria-pressed="false">3</button>
                 </div>
               </div>
-              <button
-                id="menu-ghost"
-                type="button"
-                class="menu-secondary menu-ghost"
-                aria-label="Best-run ghost"
-                data-i18n-attr="aria-label:menu.ghost"
-                aria-pressed="true"
-              >
-                <span data-i18n="menu.ghost">Best-run ghost</span><strong id="menu-ghost-state">ON</strong>
-              </button>
+              <div class="race-setting race-setting-turn">
+                <span class="eyebrow" id="turn-label" data-i18n="menu.turn">TURN LENGTH</span>
+                <div id="turn-selector" class="menu-segmented" role="group" aria-labelledby="turn-label">
+                  <button type="button" data-turn="1.2" aria-pressed="true">1.2 s</button
+                  ><button type="button" data-turn="1.6" aria-pressed="false">1.6 s</button
+                  ><button type="button" data-turn="2" aria-pressed="false">2 s</button>
+                </div>
+              </div>
+              <div class="race-setting race-setting-ghost">
+                <span class="eyebrow" id="ghost-label" data-i18n="menu.ghostLabel">GHOST</span>
+                <button
+                  id="menu-ghost"
+                  type="button"
+                  class="menu-secondary menu-ghost"
+                  aria-label="Best-run ghost"
+                  data-i18n-attr="aria-label:menu.ghost"
+                  aria-pressed="true"
+                >
+                  <span class="menu-ghost-dot" aria-hidden="true"></span
+                  ><strong id="menu-ghost-state">ON</strong>
+                </button>
+              </div>
             </div>
             <nav class="menu-actions" aria-label="Main menu" data-i18n-attr="aria-label:menu.nav">
               <button
@@ -388,8 +400,20 @@
             <div class="menu-track-details">
               <span><strong>4</strong> <span data-i18n="carWord" data-i18n-n="4">cars</span></span
               ><span><strong id="menu-laps-count">1</strong> <span id="menu-laps-word">lap</span></span
-              ><span><strong id="menu-course-distance">1.3</strong> <span data-i18n="unit.km">km</span></span>
+              ><span><strong id="menu-course-distance">1.3</strong> <span data-i18n="unit.km">km</span></span
+              ><button
+                type="button"
+                id="menu-estimate"
+                class="menu-estimate"
+                aria-expanded="false"
+                aria-controls="menu-estimate-note"
+                data-i18n-attr="title:course.averageHint"
+              >
+                <strong id="menu-estimate-count">≈34</strong>
+                <span id="menu-estimate-word">turns per lap</span>
+              </button>
             </div>
+            <p class="menu-estimate-note" id="menu-estimate-note" hidden></p>
             <p class="menu-course-tip" id="menu-course-tip"></p>
           </section>
         </div>
@@ -408,26 +432,28 @@
         ×</button
       ><span class="eyebrow" data-i18n="help.eyebrow">DRIVING FAST IS EASY</span>
       <h2 id="help-title" data-i18n="help.title">But what comes after the corner?</h2>
-      <p data-i18n-html="help.p1">
+      <p data-i18n-turn="help.p1">
         Choose <b>throttle or brake</b> and <b>steering</b> together. The bright dashed line marked
-        <b>1</b> shows the selected move. The faint line marked <b>2</b> shows another 1.2 seconds with the
-        throttle released and the wheel straight. On asphalt the car keeps its speed; on grass it slows down.
+        <b>1</b> shows the selected move. The faint line marked <b>2</b> shows one more turn of the same
+        length with the throttle released and the wheel straight. On asphalt the car keeps its speed; on grass
+        it slows down.
         <b
           >It is only a guide: you choose the second turn afresh. Neither forecast includes your rivals’
           future moves.</b
         >
         Contact can change your line and cost speed.
       </p>
-      <p data-i18n-html="help.p2">
+      <p data-i18n-turn="help.p2">
         Each turn lasts <b>1.2 seconds</b>. Speed carries over. At high speed the arc gets wider: brake before
-        the corner.
+        the corner. The turn length is set in the main menu: longer turns mean fewer turns per lap but coarser
+        control.
       </p>
       <p data-i18n-html="help.p3">
         Three bots choose throttle and steering by the same rules. You start third, on the second row. All
         four cars move together after “End turn”. Positions are decided by the checkpoints passed and the
         order of crossing the finish line. <b>The ghost</b> is a see-through replay of your best run; the
         number next to your record shows how many turns you are behind (+) or ahead (−).
-        <b>Bot difficulty, laps and the ghost</b> are set in the main menu.
+        <b>Bot difficulty, laps, turn length and the ghost</b> are set in the main menu.
       </p>
       <p data-i18n-html="help.p4">
         Grass slows the car and reduces grip. <b>Guardrails</b> keep you on the course, but hitting or

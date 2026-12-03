@@ -39,8 +39,9 @@ test('a full race finishes with a place, exact turns and a saved record', async 
   const { place, exactTurns } = state.result;
   expect(place).toBeGreaterThanOrEqual(1);
   expect(place).toBeLessThanOrEqual(4);
-  // Exact turns: the moment the line was crossed, to one decimal.
-  expect(exactTurns).toBeGreaterThan(turns - 1);
+  // Exact turns: the moment the line was crossed, to one decimal. A crossing in the
+  // first twentieth of the last turn rounds down to the turns before it.
+  expect(exactTurns).toBeGreaterThanOrEqual(turns - 1);
   expect(exactTurns).toBeLessThanOrEqual(turns);
   expect(Math.round(exactTurns * 10)).toBeCloseTo(exactTurns * 10, 6);
   await test.info().attach('result', {
@@ -69,9 +70,6 @@ test('a full race finishes with a place, exact turns and a saved record', async 
   await page.locator('#finish-menu').click();
   await expect(page.locator('#main-menu')).toBeVisible();
   await expect(page.locator('#menu-start-label')).toHaveText('Start a new race');
-  await expect(page.locator('#course-selector [data-course="forest"] small')).toHaveText(
-    `${exactTurns} turns`
-  );
   await expect(page.locator('#menu-best')).toHaveText(`Record for 1 lap: ${exactTurns} turns.`);
 
   await page.reload();

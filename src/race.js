@@ -45,6 +45,14 @@
     STALL: 1.5,
     WALL: 60, // per turn that touches a guardrail at all
     WALL_LOSS: 2, // per unit/s of speed lost to guardrails
+    // Turns longer than the standard one cover too much road for a single
+    // command to brake and turn in, so bots also try the next turn: the
+    // PLAN_AHEAD cheapest commands are followed by each FOLLOW_UP command and
+    // ranked by their cost plus the cheapest follow-up.
+    PLAN_AHEAD: 8,
+    FOLLOW_UP: Object.freeze(
+      [-2, 0, 2].flatMap(throttle => [-2, 0, 2].map(steer => Object.freeze({ throttle, steer })))
+    ),
   });
   // Starting grid: two rows of two behind the start line (arc length 0).
   const GRID = Object.freeze({
@@ -174,70 +182,91 @@
       return progress(b.state) - progress(a.state);
     });
   }
-  function choose(racer, racers = []) {
-    const B = BOT_TUNING,
-      state = racer.state;
-    if (state.finished) return { throttle: 0, steer: 0 };
+  // Cost of one candidate turn (lower is better): sim is P.simulate() from state,
+  // others the coasting paths of nearby rivals.
+  function evaluate(racer, state, sim, others = [], B = BOT_TUNING) {
     const start = P.nearest(state.x, state.y),
-      others = racers
-        .filter(
-          r =>
-            r.id !== racer.id &&
-            !r.state.finished &&
-            Math.hypot(r.state.x - state.x, r.state.y - state.y) < B.AWARENESS
-        )
-        .map(r => P.simulate(r.state, 0, 0).samples);
-    let best;
+      end = P.nearest(sim.state.x, sim.state.y);
+    let advance = end.s - start.s;
+    if (advance < -P.length / 2) advance += P.length;
+    if (advance > P.length / 2) advance -= P.length;
+    const look = Math.max(B.LOOKAHEAD, sim.state.v * B.LOOKAHEAD_TIME),
+      future = P.at(end.s + look),
+      bend = Math.abs(P.angleDiff(future.angle, end.angle)),
+      grip = racer.grip || 1;
+    let safe = Math.min(
+      racer.pace || B.PACE,
+      Math.sqrt(
+        (B.CORNER_GRIP * grip * Math.max(B.CORNER_REACH, sim.state.v * B.LOOKAHEAD_TIME)) /
+          Math.max(B.MIN_BEND, bend)
+      )
+    );
+    for (let gap = 0; gap + B.BEND_WINDOW <= look * B.PREVIEW; gap += B.BEND_STEP) {
+      const turn = Math.abs(P.angleDiff(P.at(end.s + gap + B.BEND_WINDOW).angle, P.at(end.s + gap).angle)),
+        corner = (B.BEND_GRIP * grip * B.BEND_WINDOW) / Math.max(B.MIN_BEND, turn);
+      safe = Math.min(safe, Math.sqrt(corner + 2 * B.BRAKING * grip * gap));
+    }
+    safe = Math.max(B.MIN_SAFE, safe);
+    const lateral =
+      (sim.state.x - end.x) * -Math.sin(end.angle) + (sim.state.y - end.y) * Math.cos(end.angle);
+    let cost =
+      end.distance * B.CENTRE +
+      Math.abs(lateral - (racer.lane || 0)) * B.LANE +
+      Math.abs(P.angleDiff(sim.state.motion, end.angle)) * B.HEADING +
+      Math.max(0, sim.state.v - safe) * B.OVERSPEED +
+      (state.v < B.STALL_SPEED ? Math.max(0, B.STALL_SPEED - sim.state.v) * B.STALL : 0) -
+      advance * B.ADVANCE;
+    for (let i = B.SAMPLE_EVERY; i < sim.samples.length; i += B.SAMPLE_EVERY) {
+      const s = sim.samples[i];
+      cost += Math.max(0, P.nearest(s.x, s.y).distance - B.SHOULDER) * B.OFFROAD;
+      for (const path of others) {
+        const q = path[i];
+        cost += Math.max(0, B.CLEARANCE - Math.hypot(s.x - q.x, s.y - q.y)) * B.TRAFFIC;
+      }
+    }
+    cost -= Math.max(0, sim.state.nextGate - state.nextGate) * B.GATE;
+    if (sim.wallHits) cost += B.WALL + sim.wallLoss * B.WALL_LOSS;
+    return cost;
+  }
+  function choose(racer, racers = [], B = BOT_TUNING) {
+    const state = racer.state;
+    if (state.finished) return { throttle: 0, steer: 0 };
+    const others = racers
+      .filter(
+        r =>
+          r.id !== racer.id &&
+          !r.state.finished &&
+          Math.hypot(r.state.x - state.x, r.state.y - state.y) < B.AWARENESS
+      )
+      .map(r => P.simulate(r.state, 0, 0).samples);
+    const candidates = [];
     for (let throttle = -2; throttle <= 2; throttle++)
       for (let steer = -2; steer <= 2; steer++) {
         // At walking pace a stationary choice cannot turn the wheels into a route
         // back to the road. Crawl forward so recovery remains an ordinary manoeuvre.
         if (state.v < B.CRAWL_SPEED && throttle <= 0) continue;
-        const sim = P.simulate(state, throttle, steer),
-          end = P.nearest(sim.state.x, sim.state.y);
-        let advance = end.s - start.s;
-        if (advance < -P.length / 2) advance += P.length;
-        if (advance > P.length / 2) advance -= P.length;
-        const look = Math.max(B.LOOKAHEAD, sim.state.v * B.LOOKAHEAD_TIME),
-          future = P.at(end.s + look),
-          bend = Math.abs(P.angleDiff(future.angle, end.angle)),
-          grip = racer.grip || 1;
-        let safe = Math.min(
-          racer.pace || B.PACE,
-          Math.sqrt(
-            (B.CORNER_GRIP * grip * Math.max(B.CORNER_REACH, sim.state.v * B.LOOKAHEAD_TIME)) /
-              Math.max(B.MIN_BEND, bend)
-          )
-        );
-        for (let gap = 0; gap + B.BEND_WINDOW <= look * B.PREVIEW; gap += B.BEND_STEP) {
-          const turn = Math.abs(
-              P.angleDiff(P.at(end.s + gap + B.BEND_WINDOW).angle, P.at(end.s + gap).angle)
-            ),
-            corner = (B.BEND_GRIP * grip * B.BEND_WINDOW) / Math.max(B.MIN_BEND, turn);
-          safe = Math.min(safe, Math.sqrt(corner + 2 * B.BRAKING * grip * gap));
-        }
-        safe = Math.max(B.MIN_SAFE, safe);
-        const lateral =
-          (sim.state.x - end.x) * -Math.sin(end.angle) + (sim.state.y - end.y) * Math.cos(end.angle);
-        let cost =
-          end.distance * B.CENTRE +
-          Math.abs(lateral - (racer.lane || 0)) * B.LANE +
-          Math.abs(P.angleDiff(sim.state.motion, end.angle)) * B.HEADING +
-          Math.max(0, sim.state.v - safe) * B.OVERSPEED +
-          (state.v < B.STALL_SPEED ? Math.max(0, B.STALL_SPEED - sim.state.v) * B.STALL : 0) -
-          advance * B.ADVANCE;
-        for (let i = B.SAMPLE_EVERY; i < sim.samples.length; i += B.SAMPLE_EVERY) {
-          const s = sim.samples[i];
-          cost += Math.max(0, P.nearest(s.x, s.y).distance - B.SHOULDER) * B.OFFROAD;
-          for (const path of others) {
-            const q = path[i];
-            cost += Math.max(0, B.CLEARANCE - Math.hypot(s.x - q.x, s.y - q.y)) * B.TRAFFIC;
-          }
-        }
-        cost -= Math.max(0, sim.state.nextGate - state.nextGate) * B.GATE;
-        if (sim.wallHits) cost += B.WALL + sim.wallLoss * B.WALL_LOSS;
-        if (!best || cost < best.cost) best = { cost, throttle, steer };
+        const sim = P.simulate(state, throttle, steer);
+        candidates.push({ throttle, steer, sim, cost: evaluate(racer, state, sim, others, B) });
       }
+    let best = candidates.reduce((a, b) => (b.cost < a.cost ? b : a));
+    if (P.TURN > P.TUNING.TURN + 1e-9) {
+      // The earliest finish wins outright; otherwise look one turn further.
+      const finishing = candidates.filter(c => c.sim.state.finished);
+      if (finishing.length)
+        best = finishing.reduce((a, b) => (b.sim.state.elapsed < a.sim.state.elapsed ? b : a));
+      else {
+        best = null;
+        for (const c of [...candidates].sort((a, b) => a.cost - b.cost).slice(0, B.PLAN_AHEAD)) {
+          let next = Infinity;
+          for (const f of B.FOLLOW_UP)
+            next = Math.min(
+              next,
+              evaluate(racer, c.sim.state, P.simulate(c.sim.state, f.throttle, f.steer), [], B)
+            );
+          if (!best || c.cost + next < best.total) best = { ...c, total: c.cost + next };
+        }
+      }
+    }
     return { throttle: best.throttle, steer: best.steer };
   }
   let contactFactory = null;
@@ -302,6 +331,7 @@
     DEFAULT_SEED,
     grid,
     choose,
+    evaluate,
     simulate,
     standings,
     progress,

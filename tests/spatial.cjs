@@ -36,5 +36,7 @@ for (const course of P.courses) {
 }
 P.setCourse('forest');
 console.log(
-  'PASS: exact BVH projection at 10,000 random points per course and every track vertex; wrapped lookup on all three courses'
+  'PASS: exact BVH projection at 10,000 random points per course and every track vertex; wrapped lookup on all ' +
+    P.courses.length +
+    ' courses'
 );

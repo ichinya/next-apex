@@ -166,19 +166,34 @@ body.menu-active {
   color: var(--menu-muted);
   text-align: right;
 }
+/* Nine courses in three rows: short on top, medium, long at the bottom, each row
+   labelled down its left edge. The number sits in the top-right corner so a
+   two-line name and the average still fit a compact card. */
 .course-selector {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: 12px repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.course-row-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  align-self: center;
+  justify-self: center;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 1px;
+  color: var(--menu-muted);
+  white-space: nowrap;
 }
 .course-selector button {
-  min-height: 88px;
+  position: relative;
+  min-height: 62px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
+  gap: 2px;
   text-align: left;
-  padding: 10px;
+  padding: 7px 9px;
   border: 1px solid var(--menu-line);
   border-radius: 5px;
   background: #ffffff03;
@@ -195,9 +210,15 @@ body.menu-active {
   border-color: var(--course-accent);
 }
 .course-selector .course-number {
-  font-size: 11px;
-  letter-spacing: 1px;
+  position: absolute;
+  bottom: 7px;
+  right: 8px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
   color: var(--course-accent);
+}
+.course-selector .course-arrow {
+  display: none;
 }
 .course-selector strong {
   font-size: 13px;
@@ -340,24 +361,41 @@ body.menu-active {
   font-weight: 600;
   letter-spacing: 0;
 }
+/* Turn lengths carry the average turns per lap they give on the chosen course. */
+#turn-selector button {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 4px;
+}
+#turn-selector small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--menu-muted);
+}
+#turn-selector button[aria-pressed='true'] small {
+  color: inherit;
+  opacity: 0.75;
+}
 .menu-sound[aria-pressed='false'] strong {
   color: #a6b39f;
 }
-/* Best-run ghost switch: a full row under difficulty and laps; the ring matches the minimap. */
+/* Best-run ghost switch: the fourth setting, on or off under its own label. The ring
+   matches the minimap. */
 .menu-ghost {
-  grid-column: 1 / -1;
   min-height: 40px;
-  padding: 9px 14px;
+  min-width: 96px;
+  padding: 0 14px;
+  justify-content: center;
+  gap: 9px;
 }
-.menu-ghost > span::before {
-  content: '';
+.menu-ghost-dot {
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-right: 9px;
   border: 2px solid #9fe6ff;
   border-radius: 50%;
-  vertical-align: -1px;
 }
 .menu-ghost strong {
   font-size: 12px;
@@ -368,7 +406,7 @@ body.menu-active {
 .menu-ghost[aria-pressed='false'] strong {
   color: #a6b39f;
 }
-.menu-ghost[aria-pressed='false'] > span::before {
+.menu-ghost[aria-pressed='false'] .menu-ghost-dot {
   border-color: #6f7f78;
 }
 .main-menu .menu-status {
@@ -504,6 +542,34 @@ body.menu-active {
   color: #e3ecda;
   margin-right: 1px;
 }
+/* The average turns per lap: a number that opens a note on where it comes from. */
+.menu-estimate {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: help;
+}
+.menu-estimate strong {
+  text-decoration: underline dotted #e3ecda80;
+  text-underline-offset: 4px;
+}
+.menu-estimate:hover strong,
+.menu-estimate[aria-expanded='true'] strong {
+  color: var(--course-accent);
+}
+.main-menu .menu-track .menu-estimate-note {
+  font-size: 12px;
+  line-height: 1.5;
+  max-width: 380px;
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  border: 1px solid var(--menu-line);
+  border-radius: 5px;
+  background: #0d1512e6;
+  color: #c3d0bd;
+}
 .main-menu .menu-track .menu-course-tip {
   font-size: 13px;
   line-height: 1.55;
@@ -551,31 +617,43 @@ body.menu-active {
     opacity: 0.3;
   }
 }
-/* Desktop screens up to 920 px tall: the summary takes one line, which leaves room for the ghost switch. */
+/* Desktop screens up to 920 px tall: nine courses and four settings leave no room
+   for the summary, which stays the dialog's description for assistive technology. */
 @media (min-width: 701px) and (max-height: 920px) {
-  .main-menu .menu-summary br {
+  .main-menu .menu-summary {
     display: none;
   }
-  .main-menu .menu-summary br + span::before {
-    content: ' ';
+  .main-menu .menu-lead {
+    margin-bottom: 12px;
+  }
+  .main-menu h1 {
+    font-size: 64px;
+    letter-spacing: -4px;
+    margin: 4px 0 8px;
+  }
+  .main-menu .menu-title-next {
+    display: inline;
+    font-size: 1em;
+    letter-spacing: -3px;
+    margin: 0 0.25em 0 0;
   }
 }
 @media (min-width: 701px) and (max-height: 850px) {
   .main-menu {
-    padding: 28px 42px;
+    padding: 20px 42px;
   }
   .menu-top {
-    padding-bottom: 18px;
+    padding-bottom: 14px;
   }
   .menu-grid {
-    padding: 20px 0;
+    padding: 4px 0;
   }
   .main-menu h1 {
-    font-size: 84px;
-    margin: 10px 0 8px;
+    font-size: 56px;
+    margin: 4px 0 6px;
   }
-  .main-menu .menu-summary {
-    margin: 8px 0 16px;
+  .main-menu .menu-lead {
+    margin-bottom: 10px;
   }
   .course-picker,
   .race-settings {
@@ -583,10 +661,6 @@ body.menu-active {
   }
   .race-settings {
     row-gap: 6px;
-  }
-  .menu-ghost {
-    min-height: 36px;
-    padding: 7px 14px;
   }
   .menu-track svg {
     height: 280px;
@@ -714,8 +788,11 @@ body.menu-active {
     margin-bottom: 15px;
   }
   .course-selector button {
-    padding: 9px;
-    min-height: 82px;
+    padding: 7px 8px;
+    min-height: 62px;
+  }
+  .course-selector strong {
+    font-size: 12.5px;
   }
   .menu-actions {
     max-width: none;
@@ -754,6 +831,16 @@ body.menu-active {
   }
   .main-menu .menu-track p {
     display: none;
+  }
+  .main-menu .menu-track .menu-estimate-note:not([hidden]) {
+    display: block;
+    position: absolute;
+    top: 8px;
+    left: 0;
+    right: 0;
+    max-width: none;
+    margin: 0;
+    z-index: 1;
   }
   .menu-track-number {
     display: none;
@@ -823,6 +910,44 @@ body.menu-active {
     gap: 10px;
   }
 }
+/* Short portrait phones (Safari on an iPhone, the itch.io frame): Start stays on the
+   first screen. The heading takes one line, the eyebrow and the summary give way; the
+   summary stays the dialog's description for assistive technology. */
+@media (max-width: 700px) and (max-height: 760px) {
+  .main-menu .menu-intro > .eyebrow,
+  .main-menu .menu-summary {
+    display: none;
+  }
+  .main-menu {
+    padding-top: 16px;
+  }
+  .menu-top {
+    padding-bottom: 12px;
+  }
+  .menu-grid {
+    padding: 12px 0 16px;
+  }
+  .main-menu h1 {
+    font-size: 46px;
+    letter-spacing: -3px;
+    margin: 4px 0 6px;
+  }
+  .main-menu .menu-title-next {
+    display: inline;
+    font-size: 1em;
+    letter-spacing: -2px;
+    margin: 0 0.25em 0 0;
+  }
+  .main-menu .menu-lead {
+    font-size: 17px;
+    margin-bottom: 14px;
+  }
+  .course-selector button {
+    min-height: 64px;
+    padding: 8px 9px;
+    gap: 3px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .main-menu[open] .menu-shell,
   .menu-status[data-state='loading']::before {
@@ -833,5 +958,83 @@ body.menu-active {
   .menu-segmented button,
   .course-selector button {
     transition: none;
+  }
+}
+
+/* Landscape phones: Start must be visible without scrolling the menu. The heading
+   stays (it names the dialog) but shrinks to one line; decoration gives way. */
+@media (min-width: 560px) and (max-height: 520px) {
+  .main-menu {
+    padding: 10px 32px;
+  }
+  /* The summary stays the dialog's description for assistive technology. */
+  .menu-top,
+  .main-menu .menu-intro > .eyebrow,
+  .main-menu .menu-lead,
+  .main-menu .menu-summary,
+  .menu-footer {
+    display: none;
+  }
+  .menu-grid {
+    padding: 0;
+    gap: 36px;
+  }
+  .main-menu h1 {
+    font-size: 34px;
+    letter-spacing: -2px;
+    margin: 0 0 10px;
+  }
+  .main-menu .menu-title-next {
+    display: inline;
+    font-size: 1em;
+    letter-spacing: -2px;
+    margin: 0 0.25em 0 0;
+  }
+  /* Nine cards fit as three short rows, short courses on top: the name only. The
+     group keeps its label for assistive technology; the row labels give way (the
+     course kind beside the map names its length) and so does the average, shown on
+     the turn lengths and beside the map. */
+  .course-picker-heading,
+  .course-row-label,
+  .course-selector small {
+    display: none;
+  }
+  .course-selector {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .main-menu .menu-start {
+    min-height: 42px;
+    padding: 11px 18px;
+  }
+  .course-selector button {
+    min-height: 30px;
+    padding: 5px 8px;
+    justify-content: center;
+  }
+  .course-selector strong {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .course-selector .course-number {
+    display: none;
+  }
+}
+@media (min-width: 701px) and (max-height: 520px) {
+  /* The note on the average covers the map instead of opening below the screen. */
+  .main-menu .menu-track .menu-estimate-note:not([hidden]) {
+    position: absolute;
+    top: 90px;
+    left: 36px;
+    right: 0;
+    max-width: none;
+    margin: 0;
+    z-index: 1;
+  }
+  /* The track heading sits over the top of the map: start the map below it. */
+  .menu-track svg {
+    height: 110px;
+    margin: 104px 0 18px;
   }
 }

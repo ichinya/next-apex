@@ -72,7 +72,9 @@ const assert = require('node:assert/strict'),
     }
   }
   P.setCourse('forest');
-  console.log('PASS: all three courses have closed kerb seams, upward faces and no overlapping kerb tiles');
+  console.log(
+    `PASS: all ${P.courses.length} courses have closed kerb seams, upward faces and no overlapping kerb tiles`
+  );
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

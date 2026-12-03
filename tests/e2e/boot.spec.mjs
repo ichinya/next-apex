@@ -21,10 +21,15 @@ test('boots into the main menu and unlocks Start once ready', async ({ page }) =
   // The game chrome stays inert behind the modal menu.
   await expect(page.locator('#game-content')).toHaveJSProperty('inert', true);
 
-  // Three tracks, the first one selected by default.
+  // Nine tracks in three rows (short, medium, long), Forest Ring selected by default.
   const courses = page.locator('#course-selector button');
-  await expect(courses).toHaveCount(3);
-  await expect(courses.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(courses).toHaveCount(9);
+  await expect(page.locator('#course-selector .course-row-label')).toHaveText(['SHORT', 'MEDIUM', 'LONG']);
+  await expect(page.locator('#course-selector [data-course="forest"]')).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(courses.nth(3)).toHaveAttribute('data-course', 'forest');
 
   const diagnostics = await page.evaluate(() => window.Apex.getDiagnostics());
   expect(diagnostics).toMatchObject({

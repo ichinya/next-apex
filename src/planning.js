@@ -36,11 +36,12 @@
       top = Math.min(...ys) - 38,
       bottom = Math.max(...ys) + 38;
     const normalZoom = (Math.min(width / 650, height / 570) * 1.12) / (1 + (state.v / P.MAX_SPEED) * 0.28);
-    // Leave room for the standings and the instructions above the track.
+    // Leave room for the standings and the instructions above the track. On phones
+    // the minimap fills the bottom-right corner of a short view, so keep the car above it.
     const insetLeft = width >= 500 ? 190 : Math.min(145, width * 0.37),
       insetRight = 35,
       insetTop = width >= 500 ? 110 : 65,
-      insetBottom = width >= 500 ? 65 : 50;
+      insetBottom = width >= 500 ? 65 : Math.min(110, Math.max(50, height * 0.45));
     const z = Math.min(
       normalZoom,
       Math.max(40, width - insetLeft - insetRight) / (right - left),

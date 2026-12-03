@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const VERSION = 1,
-    PER_TURN = 12, // points kept per turn: of 73 samples every 6th, the start being the previous end
+    PER_TURN = 12, // points kept per turn, evenly spaced over its samples (73 at the standard 1.2 s turn); the start is the previous end
     XY = 10, // x and y in tenths of a track unit
     HEADING = 1000, // heading in milliradians, unwrapped as in the physics state
     COMPLETION = 10000; // race completion 0…1 in hundredths of a percent
@@ -43,7 +43,7 @@
   // Integers become zigzag varints in a URL-safe alphabet: 5 bits per character, the
   // sixth bit means "more follows". Positions and headings store the error of a
   // constant-velocity guess (second differences), completion its first difference,
-  // so a 1.2 s turn takes about 50 characters.
+  // so a turn takes about 50 characters whatever its length.
   const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',
     DIGITS = new Map([...ALPHABET].map((c, i) => [c, i]));
   function writeInt(out, n) {
