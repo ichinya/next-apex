@@ -113,6 +113,10 @@ for (const { width, height, mobile } of viewports)
       const review = (await boxes(page, ['#turn-review']))['#turn-review'];
       expect(review.left).toBeGreaterThanOrEqual(0);
       expect(review.right).toBeLessThanOrEqual(width);
+      const overlap = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+      for (const selector of ['.race-order', '.surface-pill', '.map-box', '.view-tools'])
+        if (box[selector])
+          expect(overlap(review, box[selector]), `#turn-review does not overlap ${selector}`).toBe(false);
 
       // The finish panel, with its buttons, fits the screen too.
       await page.evaluate(() => {

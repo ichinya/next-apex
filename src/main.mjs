@@ -141,7 +141,8 @@ let view,
   tweenCount = 0,
   menuOpen = true,
   raceStarted = false,
-  menuPausedAt = performance.now();
+  menuPausedAt = performance.now(),
+  helpPausedAt = 0;
 function tween(target, from, to) {
   tweenCount++;
   gsap.fromTo(target, from, { ...to, duration: reducedMotion ? 0 : (to.duration ?? 0.25), overwrite: true });
@@ -159,7 +160,10 @@ function buildControls(id, icons, type) {
     button.textContent = icon;
     button.dataset.value = i - 2;
     if (type === 'throttle' && i < 2) button.classList.add('brake');
-    button.addEventListener('click', () => select(type, i - 2, button));
+    button.addEventListener('click', event => {
+      select(type, i - 2, button);
+      if (event.detail > 0) button.blur();
+    });
     $(id).appendChild(button);
   });
 }
@@ -267,7 +271,7 @@ function update() {
       .map(e => `<li class="event-${e.kind}">${T.eventText(e)}</li>`)
       .join('');
   }
-  if (view) view.setForecast(session.forecast, session.second);
+  if (view) view.setForecast(session.forecast, session.second, T.rivalCoasts(session.racers));
   if (menuOpen) updateMenu();
 }
 function commit() {
@@ -291,14 +295,25 @@ function renderFinish() {
   $('result-turns').textContent = I18n.formatNumber(result.exactTurns);
   $('result-turns-word').textContent = I18n.plural(result.exactTurns, 'turnWord');
   $('result-record').hidden = !result.newBest;
+  const rows = T.finishSummary(session.racers);
+  $('finish-standings').hidden = !rows.length;
+  $('finish-standings').innerHTML = rows
+    .map(
+      r =>
+        `<li class="${r.id === 'player' ? 'is-player' : ''}"><span class="racer-swatch" style="background:${r.color}"></span><span>${I18n.racerName(r.id)}</span><strong>${r.finished ? t('turnCount', { n: r.exactTurns }) : t('finish.unfinished', { pct: r.completion })}</strong></li>`
+    )
+    .join('');
+  const avg = estimate(P.course.id, session.turn);
   $('result-note').textContent = [
     t(place === 1 ? 'finish.first' : 'finish.gates'),
     t('finish.played', { n: result.turns }),
     ...(result.newBest ? [] : [t('finish.best', { n: session.best })]),
+    ...(avg ? [t('finish.benchmark', { n: t('turnCount', { n: avg.median }) })] : []),
   ].join(' ');
 }
 function finishTurn() {
-  sound.play('done');
+  if (!session.state.finished) sound.play('done');
+  lastRendered = 0;
   update();
   tween($('turn-review'), { opacity: 0, y: 8 }, { opacity: 1, y: 0, ease: 'power2.out' });
   if (session.review.position !== session.review.previousPosition)
@@ -316,6 +331,7 @@ function finishTurn() {
       { opacity: 0, scale: 0.94 },
       { opacity: 1, scale: 1, duration: 0.4, ease: 'back.out(1.5)' }
     );
+    if (!menuOpen && !$('help-dialog').open) $('again').focus({ preventScroll: true });
   }
 }
 function updateCamera() {
@@ -343,9 +359,15 @@ function reset(options = {}) {
   sound.stop();
   gsap.killTweensOf($('finish'));
   $('finish').hidden = true;
+  $('finish-standings').hidden = true;
   updateCamera();
-  view.started = false;
+  view.reset();
+  lastRendered = 0;
   update();
+  $('speed').textContent = kmh(session.state.v);
+  $('speed-bar').style.width = (session.state.v / P.MAX_SPEED) * 100 + '%';
+  updateSurface(P.nearest(session.state.x, session.state.y).distance > P.WIDTH / 2);
+  drawMini();
 }
 function camera() {
   if (!ready || menuOpen) return;
@@ -388,7 +410,7 @@ function updateMenu() {
           ? t('status.paused', { n: session.turns + 1 })
           : t('status.ready');
 }
-function updateCourse() {
+function updateCourse(markerState = session.state) {
   const course = P.course,
     b = P.bounds,
     name = I18n.localize(course, 'name');
@@ -424,22 +446,25 @@ function updateCourse() {
       `M${start.x - normal.x} ${start.y - normal.y} L${start.x + normal.x} ${start.y + normal.y}`
     );
   for (const marker of menu.querySelectorAll('.menu-grid-marker,.menu-grid-center')) {
-    marker.setAttribute('cx', session.state.x);
-    marker.setAttribute('cy', session.state.y);
+    marker.setAttribute('cx', markerState.x);
+    marker.setAttribute('cy', markerState.y);
   }
   menu.style.setProperty('--course-accent', course.theme.accent);
 }
 async function chooseCourse(id) {
   if (!ready || !menuOpen || id === P.course.id) return;
-  const previous = P.course.id;
+  const previous = P.course.id,
+    previousBest = session.best;
   ready = false;
   menuError = null;
   sound.stop();
   P.setCourse(id);
-  updateCourse();
+  const previewGrid = R.grid({ difficulty: settings.difficulty, laps: settings.laps });
+  session.best = readBest(id);
+  updateCourse(previewGrid[0].state);
   update();
   try {
-    await view.setCourse(P, R.grid({ difficulty: settings.difficulty, laps: settings.laps }));
+    await view.setCourse(P, previewGrid);
     session.animation = null;
     session.best = readBest(id);
     raceStarted = false;
@@ -460,6 +485,7 @@ async function chooseCourse(id) {
   } catch (error) {
     console.error('Course loading failed', error);
     P.setCourse(previous);
+    session.best = previousBest;
     ready = true;
     menuError = 'status.courseFailed';
     updateCourse();
@@ -479,7 +505,7 @@ for (const size of courseSizes) {
     button.type = 'button';
     button.dataset.course = course.id;
     button.style.setProperty('--course-accent', course.theme.accent);
-    button.innerHTML = `<span class="course-number">${course.number}<span class="course-arrow"> ↗</span></span><strong></strong><small></small>`;
+    button.innerHTML = `<span class="course-number">${course.number}<span class="course-arrow"> ↗</span></span><strong></strong><div class="course-meta"><small></small><span class="course-best" hidden></span></div>`;
     button.onclick = () => chooseCourse(course.id);
     $('course-selector').appendChild(button);
   }
@@ -517,6 +543,10 @@ function labelCourses() {
       average = estimate(course.id);
     button.querySelector('strong').textContent = name;
     button.querySelector('small').textContent = average ? t('course.average', { n: average.median }) : '';
+    const best = readBest(course.id),
+      badge = button.querySelector('.course-best');
+    badge.hidden = !best;
+    badge.textContent = best ? `★ ${I18n.formatNumber(best)}` : '';
     button.title = average ? estimateNote(course.id, average) : '';
     button.setAttribute(
       'aria-label',
@@ -772,8 +802,15 @@ for (const button of $('menu-language').querySelectorAll('button'))
   button.onclick = () => chooseLanguage(button.dataset.language);
 $('commit').onclick = commit;
 $('restart').onclick = $('again').onclick = () => reset();
-$('camera').onclick = camera;
-$('sound').onclick = $('menu-sound').onclick = toggleSound;
+$('camera').onclick = event => {
+  camera();
+  if (event.detail > 0) event.currentTarget.blur();
+};
+$('sound').onclick = event => {
+  toggleSound();
+  if (event.detail > 0) event.currentTarget.blur();
+};
+$('menu-sound').onclick = toggleSound;
 $('menu-ghost').onclick = toggleGhost;
 $('menu-toggle').onclick = openMenu;
 $('menu-start').onclick = () => startFromMenu();
@@ -800,8 +837,18 @@ menu.addEventListener('keydown', event => {
     first.focus();
   }
 });
-$('help').onclick = $('menu-help').onclick = () => $('help-dialog').showModal();
+$('help').onclick = $('menu-help').onclick = () => {
+  helpPausedAt = performance.now();
+  $('help-dialog').showModal();
+};
 $('close-help').onclick = () => $('help-dialog').close();
+$('help-dialog').addEventListener('close', () => {
+  if (!menuOpen) {
+    const now = performance.now();
+    if (session.animation) session.animation.start += now - helpPausedAt;
+    lastRendered = now;
+  }
+});
 $('lets-race').onclick = () => {
   $('help-dialog').close();
   if (menuOpen) startFromMenu();
@@ -813,7 +860,7 @@ document.addEventListener('keydown', e => {
     e.altKey ||
     e.ctrlKey ||
     e.metaKey ||
-    e.target.matches('input,textarea,select,[contenteditable=true]')
+    e.target?.matches?.('input,textarea,select,[contenteditable=true]')
   )
     return;
   if (e.key === 'Escape') {
@@ -821,32 +868,23 @@ document.addEventListener('keydown', e => {
     openMenu();
     return;
   }
-  if (e.key === ' ' && e.target.closest('button')) return;
+  const focusedButton = e.target?.closest?.('button');
+  if (e.key === ' ' && focusedButton && !e.target.closest('#throttle, #steering')) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   if (e.repeat) return;
-  switch (e.key.toLowerCase()) {
-    case 'arrowup':
-      select('throttle', Math.min(2, session.throttle + 1));
-      break;
-    case 'arrowdown':
-      select('throttle', Math.max(-2, session.throttle - 1));
-      break;
-    case 'arrowleft':
-      select('steer', Math.max(-2, session.steer - 1));
-      break;
-    case 'arrowright':
-      select('steer', Math.min(2, session.steer + 1));
-      break;
-    case ' ':
-      commit();
-      break;
-    case 'r':
-      reset();
-      break;
-    case 'm':
-      camera();
-      break;
-  }
+  const key = e.key.toLowerCase(),
+    latin = /^[a-z]$/.test(key);
+  if (key === 'arrowup' || key === 'w' || (!latin && e.code === 'KeyW'))
+    select('throttle', Math.min(2, session.throttle + 1));
+  else if (key === 'arrowdown' || key === 's' || (!latin && e.code === 'KeyS'))
+    select('throttle', Math.max(-2, session.throttle - 1));
+  else if (key === 'arrowleft' || key === 'a' || (!latin && e.code === 'KeyA'))
+    select('steer', Math.max(-2, session.steer - 1));
+  else if (key === 'arrowright' || key === 'd' || (!latin && e.code === 'KeyD'))
+    select('steer', Math.min(2, session.steer + 1));
+  else if (key === ' ') commit();
+  else if (key === 'r' || (!latin && e.code === 'KeyR')) reset();
+  else if (key === 'm' || (!latin && e.code === 'KeyM')) camera();
 });
 // The HTML menu is visible before modules load; modal mode adds focus trapping.
 menu.close();
@@ -872,6 +910,18 @@ function drawMini() {
   mc.lineWidth = 20;
   mc.strokeStyle = '#293a35';
   mc.stroke();
+  // Next checkpoint gate on the minimap.
+  const gate = P.gateAhead(session.state);
+  if (gate) {
+    const nx = -Math.sin(gate.angle) * 28,
+      ny = Math.cos(gate.angle) * 28;
+    mc.lineWidth = 10;
+    mc.strokeStyle = '#c5f46b';
+    mc.beginPath();
+    mc.moveTo(gate.x - nx, gate.y - ny);
+    mc.lineTo(gate.x + nx, gate.y + ny);
+    mc.stroke();
+  }
   // The best-run ghost: a hollow ring under the cars, fainter once it has stopped.
   const g = view?.ghostAt(session);
   if (g) {
@@ -896,30 +946,38 @@ function drawMini() {
     }
   });
   mc.restore();
-  $('progress').textContent = Math.max(0, Math.min(100, Math.round(R.completion(session.state) * 100))) + '%';
+  $('progress').textContent =
+    (session.state.finished
+      ? 100
+      : Math.max(0, Math.min(99, Math.floor(R.completion(session.state) * 100)))) + '%';
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (menuOpen) {
+  if (menuOpen || $('help-dialog').open) {
     lastRendered = now;
     return;
   }
-  const delta = Math.min(0.06, (now - lastRendered) / 1000 || 0.016);
-  if (session.advance(now)) finishTurn();
+  const delta = Math.min(0.06, (now - lastRendered) / 1000 || 0.016),
+    anim = session.animation,
+    turned = session.advance(now),
+    events = anim?.events?.[0];
+  if (events) {
+    if (events.contact && !contactPlayed) {
+      sound.play('contact');
+      contactPlayed = true;
+    }
+    if (events.wall && !wallPlayed) {
+      sound.play('wall');
+      wallPlayed = true;
+    }
+    if (events.offroad && !grassPlayed) {
+      sound.play('grass');
+      grassPlayed = true;
+    }
+  }
+  if (turned) finishTurn();
   const moving = !!session.animation,
     s = session.visuals[0];
-  if (moving && s.contact && !contactPlayed) {
-    sound.play('contact');
-    contactPlayed = true;
-  }
-  if (moving && s.wall && !wallPlayed) {
-    sound.play('wall');
-    wallPlayed = true;
-  }
-  if (moving && s.offroad && !grassPlayed) {
-    sound.play('grass');
-    grassPlayed = true;
-  }
   if (!view.needsDraw(session) || (!moving && now - lastRendered < 32)) return;
   lastRendered = now;
   const result = view.draw(session, delta);

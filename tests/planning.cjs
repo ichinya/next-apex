@@ -177,6 +177,20 @@
     P.simulate(before[0].state, 1, 0).state,
     'Presentation telemetry leaves physics unchanged'
   );
+  const rivals = T.rivalCoasts(before);
+  assert.equal(rivals.length, 3, 'Nearby rivals produce coasting forecasts');
+  assert.ok(rivals.every(r => r.samples.length === 73 && r.color));
+  const finishGain = structuredClone(before);
+  finishGain[0].state = { ...finish, finished: true, finishTime: 40, nextGate: 12 };
+  const finishWithOvertake = T.review(before, { racers: finishGain, paths: emptyPaths }, 30);
+  assert.ok(
+    finishWithOvertake.events.some(e => e.kind === 'gain') &&
+      finishWithOvertake.events.some(e => e.kind === 'finish'),
+    'Finish event is reported even when combined with an overtake'
+  );
+  const summary = T.finishSummary(finishGain, 5);
+  assert.equal(summary.length, 4);
+  assert.equal(summary[0].id, 'player');
   const report = {
     passed: true,
     cameraScenarios: checkedFrames,

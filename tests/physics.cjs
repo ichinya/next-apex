@@ -142,6 +142,25 @@ assert.ok(
   Math.abs((lane.x - base.x) * -Math.sin(base.angle) + (lane.y - base.y) * Math.cos(base.angle) - 27) < 1e-9,
   'A positive lane is to the right of the driving direction'
 );
+// Exact perpendicular guardrail crash aligns along the rail rather than wedging nose-first.
+const wallSpot = P.at(500),
+  wallNx = -Math.sin(wallSpot.angle),
+  wallNy = Math.cos(wallSpot.angle),
+  perpAngle = Math.atan2(wallNy, wallNx);
+const perpCrash = P.simulate(
+  {
+    ...initial,
+    x: wallSpot.x + wallNx * (P.WALL_LIMIT - 2),
+    y: wallSpot.y + wallNy * (P.WALL_LIMIT - 2),
+    heading: perpAngle,
+    motion: perpAngle,
+    v: 100,
+  },
+  0,
+  0
+);
+assert.equal(perpCrash.state.v, 0);
+assert.ok(P.simulate(perpCrash.state, 2, 0).distance > 5, 'Car can accelerate out after head-on wall crash');
 console.log(
   'PASS: tuning; duration, inertia, engine fall-off, braking, prediction, turning, grass recovery; guardrail slide, loss and forecast; ordered finish over laps'
 );

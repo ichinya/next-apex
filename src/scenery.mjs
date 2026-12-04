@@ -4,6 +4,43 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createKerbGeometry } from './kerbs.mjs';
 const S = 0.1;
 export const CAR_URL = `${import.meta.env.BASE_URL}assets/blender/41bd9781-8e6b-4535-89a1-3876273f0b20/model.glb`;
+let carTemplatePromise = null;
+async function loadCarTemplate() {
+  const carAsset = await new GLTFLoader().loadAsync(CAR_URL);
+  carAsset.scene.updateMatrixWorld(true);
+  const template = new THREE.Group(),
+    parts = new Map();
+  carAsset.scene.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    if (mesh.name.startsWith('wheel_front')) {
+      const wheel = mesh.clone();
+      mesh.matrixWorld.decompose(wheel.position, wheel.quaternion, wheel.scale);
+      template.add(wheel);
+      return;
+    }
+    if (!parts.has(mesh.material)) parts.set(mesh.material, []);
+    const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    if (!geometry.attributes.uv)
+      geometry.setAttribute(
+        'uv',
+        new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2)
+      );
+    parts.get(mesh.material).push(geometry);
+  });
+  for (const [material, geometries] of parts) {
+    const merged = mergeGeometries(geometries);
+    if (!merged) throw new Error('Car batching failed');
+    template.add(new THREE.Mesh(merged, material));
+    geometries.forEach(g => g.dispose());
+  }
+  return template;
+}
+function getCarTemplate() {
+  return (carTemplatePromise ??= loadCarTemplate().catch(error => {
+    carTemplatePromise = null;
+    throw error;
+  }));
+}
 function randomGenerator(seed) {
   return () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -172,16 +209,23 @@ export async function createScenery(P, racers) {
   arrowShape.closePath();
   const arrowGeo = new THREE.ShapeGeometry(arrowShape);
   arrowGeo.rotateX(-Math.PI / 2);
-  for (let s = 150; s < P.length; s += 310) {
-    const p = P.at(s),
-      arrow = new THREE.Mesh(
-        arrowGeo,
-        new THREE.MeshBasicMaterial({ color: '#c7cfb3', transparent: true, opacity: 0.35, depthWrite: false })
-      );
-    arrow.position.set(p.x * S, 0.052, p.y * S);
-    arrow.rotation.y = -p.angle;
-    scene.add(arrow);
-  }
+  const arrowPoints = [];
+  for (let s = 150; s < P.length; s += 310) arrowPoints.push(P.at(s));
+  const arrows = new THREE.InstancedMesh(
+    arrowGeo,
+    new THREE.MeshBasicMaterial({ color: '#c7cfb3', transparent: true, opacity: 0.35, depthWrite: false }),
+    arrowPoints.length
+  );
+  arrowPoints.forEach((p, i) => {
+    o.position.set(p.x * S, 0.052, p.y * S);
+    o.rotation.set(0, -p.angle, 0);
+    o.scale.set(1, 1, 1);
+    o.updateMatrix();
+    arrows.setMatrixAt(i, o.matrix);
+  });
+  arrows.castShadow = arrows.receiveShadow = false;
+  arrows.computeBoundingSphere();
+  scene.add(arrows);
   // A mixed, volumetric canopy with individual trunks and three crown layers.
   const random = randomGenerator(P.course.seed),
     trees = [];
@@ -240,10 +284,15 @@ export async function createScenery(P, racers) {
     trunks.computeBoundingSphere();
     crowns.computeBoundingSphere();
   }
-  const rocks = [];
+  const rocks = [],
+    b = P.bounds,
+    rockMinX = b.minX - 180,
+    rockSpanX = b.maxX - b.minX + 360,
+    rockMinZ = b.minY - 180,
+    rockSpanZ = b.maxY - b.minY + 360;
   for (let i = 0; i < theme.rocks; i++) {
-    const x = 150 + random() * 1250,
-      z = 100 + random() * 1250;
+    const x = rockMinX + random() * rockSpanX,
+      z = rockMinZ + random() * rockSpanZ;
     const distance = P.nearest(x, z).distance;
     if (distance < P.WIDTH / 2 + 42) continue;
     const scale =
@@ -280,40 +329,18 @@ export async function createScenery(P, racers) {
   sun.shadow.radius = 3;
   scene.add(sun, sun.target);
   scene.add(new THREE.HemisphereLight(theme.sky, theme.ambient, 2.5));
-  const carAsset = await new GLTFLoader().loadAsync(CAR_URL),
+  const template = await getCarTemplate(),
+    courseTemplate = template.clone(true),
     models = [];
-  // Bake the stationary car parts once per material, retaining separate steering
-  // wheels. The original Blender geometry and its lighting remain unchanged.
-  carAsset.scene.updateMatrixWorld(true);
-  const carTemplate = new THREE.Group(),
-    parts = new Map();
-  carAsset.scene.traverse(mesh => {
-    if (!mesh.isMesh) return;
-    if (mesh.name.startsWith('wheel_front')) {
-      const wheel = mesh.clone();
-      mesh.matrixWorld.decompose(wheel.position, wheel.quaternion, wheel.scale);
-      carTemplate.add(wheel);
-      return;
-    }
-    if (!parts.has(mesh.material)) parts.set(mesh.material, []);
-    const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
-    if (!geometry.attributes.uv)
-      geometry.setAttribute(
-        'uv',
-        new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2)
-      );
-    parts.get(mesh.material).push(geometry);
+  // Clone merged geometries per course so disposeScene() never frees cached template buffers.
+  courseTemplate.traverse(mesh => {
+    if (mesh.isMesh) mesh.geometry = mesh.geometry.clone();
   });
-  for (const [material, geometries] of parts) {
-    const merged = mergeGeometries(geometries);
-    if (!merged) throw new Error('Car batching failed');
-    carTemplate.add(new THREE.Mesh(merged, material));
-    geometries.forEach(g => g.dispose());
-  }
   for (const racer of racers) {
-    const model = carTemplate.clone(true);
+    const model = courseTemplate.clone(true);
     model.name = `car-${racer.id}`;
     const materials = new Map();
+    let tailLight = null;
     model.traverse(mesh => {
       if (!mesh.isMesh) return;
       mesh.castShadow = mesh.receiveShadow = true;
@@ -325,6 +352,11 @@ export async function createScenery(P, racers) {
           m.emissive.set('#e9d799');
           m.emissiveIntensity = 0.4;
         }
+        if (m.name === 'tail_lights') {
+          m.emissive.set('#a81f16');
+          m.emissiveIntensity = 0.25;
+          tailLight = m;
+        }
         materials.set(original, m);
       }
       mesh.material = materials.get(original);
@@ -334,7 +366,7 @@ export async function createScenery(P, racers) {
       if (node.name.startsWith('wheel_front')) wheels.push({ node, base: node.quaternion.clone() });
     });
     scene.add(model);
-    models.push({ model, wheels });
+    models.push({ model, wheels, tailLight });
   }
   const marker = new THREE.Mesh(
     new THREE.RingGeometry(2.55, 2.66, 48),
@@ -370,7 +402,7 @@ export async function createScenery(P, racers) {
     gateGroup,
     treeCount: trees.length,
     forestChunks: chunks.size,
-    carMeshes: carTemplate.children.length,
+    carMeshes: courseTemplate.children.length,
     modelURL: CAR_URL,
   };
 }

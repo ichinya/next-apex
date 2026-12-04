@@ -58,7 +58,10 @@ test('a full race finishes with a place, exact turns and a saved record', async 
   await expect(page.locator('#result-turns')).toHaveText(String(exactTurns));
   await expect(page.locator('#result-turns-word')).toHaveText('turns');
   await expect(page.locator('#result-record')).toBeVisible();
+  await expect(page.locator('#finish-standings')).toBeVisible();
+  await expect(page.locator('#finish-standings li')).toHaveCount(4);
   await expect(page.locator('#result-note')).toContainText(`${turns} turns played.`);
+  await expect(page.locator('#result-note')).toContainText('Bot average:');
   await expect(page.locator('#phase')).toHaveText('RACE FINISHED');
   await expect(page.locator('#commit')).toBeDisabled();
   await expect(page.locator('#best')).toHaveText(`${exactTurns} turns`);

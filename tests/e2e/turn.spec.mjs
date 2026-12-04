@@ -63,4 +63,22 @@ test('a keyboard turn: throttle up, Space commits, cars move, recap shows', asyn
   expect(review.events.length).toBeGreaterThan(0);
   await expect(page.locator('#commit')).toBeEnabled();
   await expect(page.locator('#position')).toHaveText(/^[1-4] \/ 4$/);
+
+  // Clicking a control button leaves Space working to end the turn, and WASD + Cyrillic layout hotkeys work.
+  await page.locator('#steering button[data-value="1"]').click();
+  await page.keyboard.press('d');
+  expect(await gameState(page)).toMatchObject({ steer: 2 });
+  await page.locator('#throttle button[data-value="1"]').click();
+  await page.keyboard.press(' ');
+  await waitForTurnEnd(page);
+  expect(await gameState(page)).toMatchObject({ turns: 2, animating: false });
+
+  await page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ь', code: 'KeyM', bubbles: true }));
+  });
+  expect(await gameState(page)).toMatchObject({ overview: true });
+  await page.evaluate(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'к', code: 'KeyR', bubbles: true }));
+  });
+  expect(await gameState(page)).toMatchObject({ turns: 0, overview: false });
 });

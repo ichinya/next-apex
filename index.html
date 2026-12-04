@@ -124,6 +124,13 @@
             <strong id="result-turns"></strong> <span id="result-turns-word"></span>
           </p>
           <span id="result-record" class="finish-record" data-i18n="finish.record" hidden>NEW RECORD</span>
+          <ol
+            id="finish-standings"
+            class="finish-standings"
+            aria-label="Race standings"
+            data-i18n-attr="aria-label:finish.standingsLabel"
+            hidden
+          ></ol>
           <div id="result-note"></div>
           <button id="again" class="primary" data-i18n="finish.again">Race again ↗</button
           ><button id="finish-menu" class="menu-secondary" data-i18n="finish.menu">Choose a track ↗</button>
@@ -426,7 +433,7 @@
                 aria-controls="menu-estimate-note"
                 data-i18n-attr="title:course.averageHint"
               >
-                <strong id="menu-estimate-count">≈34</strong>
+                <strong id="menu-estimate-count">≈31</strong>
                 <span id="menu-estimate-word">turns per lap</span>
               </button>
             </div>
@@ -477,7 +484,7 @@
         scraping them costs speed. Pass the checkpoints in order, following the arrows on the track.
       </p>
       <div class="help-keys" data-i18n-html="help.keys">
-        ↑ ↓ throttle / brake · ← → steering<br />Space — end turn · M — overview · R — restart
+        ↑ ↓ / W S throttle / brake · ← → / A D steering<br />Space — end turn · M — overview · R — restart
       </div>
       <button id="lets-race" class="primary" data-i18n="help.go">Let’s race ↗</button>
     </dialog>

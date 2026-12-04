@@ -20,7 +20,10 @@ const S = 0.1,
   WALL_COLOR = '#ff8a70',
   // Best-run ghost: a see-through, cool-tinted copy of the player's car.
   GHOST_OPACITY = 0.35,
-  GHOST_FADED = 0.4; // share of GHOST_OPACITY left a turn after the ghost's last recorded turn
+  GHOST_FADED = 0.4, // share of GHOST_OPACITY left a turn after the ghost's last recorded turn
+  _vec3 = new THREE.Vector3(),
+  _quat = new THREE.Quaternion(),
+  _axisY = new THREE.Vector3(0, 1, 0);
 // Colour of a forecast's end marker: guardrail contact, grass, or the line's own colour.
 const pathColor = (path, index) =>
   path.wall ? WALL_COLOR : path.offroad ? '#efbb7d' : index ? '#b7e4ed' : '#d7ff85';
@@ -68,6 +71,7 @@ export class RaceRenderer {
     });
     // Render sharp on HiDPI screens; sustained slow frames lower this in draw().
     this.pixelRatio = Math.min(devicePixelRatio || 1, 2);
+    this.maxPixelRatio = this.pixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
@@ -78,6 +82,7 @@ export class RaceRenderer {
     this.dirty = true;
     this.cameraMoving = true;
     this.slowFrames = 0;
+    this.fastFrames = 0;
     this.camera = new THREE.OrthographicCamera(-40, 40, 30, -30, 0.1, 350);
     this.target = { x: 40, y: 82, z: 1 };
     this.predictions = new THREE.Group();
@@ -88,6 +93,19 @@ export class RaceRenderer {
     this.labels = [];
     this.ghostTrack = null;
     this.ghostEnabled = true;
+    this.contextLost = false;
+    canvas.addEventListener('webglcontextlost', event => {
+      event.preventDefault();
+      this.contextLost = true;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      if (this.composer) {
+        this.resize();
+        this.precompile();
+      }
+      this.invalidate();
+    });
   }
   finishSetup(racers) {
     this.sun.shadow.mapSize.set(1024, 1024);
@@ -206,7 +224,7 @@ export class RaceRenderer {
   get ghostVisible() {
     return !!this.ghostModel?.visible;
   }
-  placeGhost(session) {
+  placeGhost(session, occupied = null) {
     const g = this.ghostAt(session),
       label = this.ghostLabel;
     this.ghostModel.visible = !!g;
@@ -218,10 +236,18 @@ export class RaceRenderer {
     this.ghostModel.rotation.y = -g.heading;
     // Past its last recorded turn the ghost waits at its final position, faded.
     this.ghostMaterial.opacity = GHOST_OPACITY * (1 - (1 - GHOST_FADED) * Math.min(1, g.after));
-    this.labelAt(label, g.x * S, 2.1, g.y * S, 0, -2);
     // No label once it has stopped, nor while it overlaps the player's car and label.
     const player = session.visuals[0];
-    if (g.done || Math.hypot(g.x - player.x, g.y - player.y) < 45) label.hidden = true;
+    if (g.done || Math.hypot(g.x - player.x, g.y - player.y) < 45) {
+      label.hidden = true;
+      return;
+    }
+    this.placeLabel(label, g.x * S, 2.1, g.y * S, 0, -2, occupied, 58, 20);
+  }
+  reset() {
+    this.started = false;
+    this.effects?.reset();
+    this.invalidate();
   }
   async setCourse(P, racers) {
     // Keep the WebGL context, post-processing, labels and resize observer alive.
@@ -260,17 +286,66 @@ export class RaceRenderer {
   needsDraw(session) {
     return !!session.animation || this.dirty || this.cameraMoving || this.effects.stats.particles > 0;
   }
-  setForecast(first, second) {
-    if (this.first === first && this.second === second) return;
+  setForecast(first, second, rivals = []) {
+    if (this.first === first && this.second === second && this.rivals === rivals) return;
     this.invalidate();
     this.first = first;
     this.second = second;
+    this.rivals = rivals;
     this.predictions.traverse(o => o.geometry?.dispose());
     this.predictions.clear();
     const material = (key, create) => {
       if (!this.forecastMaterials.has(key)) this.forecastMaterials.set(key, create());
       return this.forecastMaterials.get(key);
     };
+    const boxPoints = [
+      [-2.1, 0.15, -1.0],
+      [2.1, 0.15, -1.0],
+      [2.1, 0.15, 1.0],
+      [-2.1, 0.15, 1.0],
+    ].map(p => new THREE.Vector3(...p));
+    for (const rival of rivals) {
+      if (!rival.samples || rival.samples.length < 2) continue;
+      const line = new Line2(
+        new LineGeometry().setPositions(rival.samples.flatMap(s => [s.x * S, 0.14, s.y * S])),
+        material(`rival ${rival.id}`, () => {
+          const mat = new LineMaterial({
+            color: rival.color,
+            transparent: true,
+            opacity: 0.34,
+            linewidth: 1.5,
+            dashed: true,
+            dashSize: 0.35,
+            gapSize: 0.55,
+            depthTest: false,
+            depthWrite: false,
+          });
+          mat.resolution.set(this.width, this.height);
+          return mat;
+        })
+      );
+      line.computeLineDistances();
+      line.renderOrder = 9;
+      this.predictions.add(line);
+      const end = rival.state,
+        outline = new THREE.LineLoop(
+          new THREE.BufferGeometry().setFromPoints(boxPoints),
+          material(
+            `rival-outline ${rival.id}`,
+            () =>
+              new THREE.LineBasicMaterial({
+                color: rival.color,
+                transparent: true,
+                opacity: 0.28,
+                depthTest: false,
+              })
+          )
+        );
+      outline.position.set(end.x * S, 0, end.y * S);
+      outline.rotation.y = -end.heading;
+      outline.renderOrder = 9;
+      this.predictions.add(outline);
+    }
     [first, second].forEach((path, index) => {
       if (!path) return;
       // Segments are coloured by surface: road, grass (amber) or guardrail contact (red).
@@ -313,15 +388,9 @@ export class RaceRenderer {
       }
       draw(run, kind);
       const end = path.state,
-        points = [
-          [-2.1, 0.15, -1.0],
-          [2.1, 0.15, -1.0],
-          [2.1, 0.15, 1.0],
-          [-2.1, 0.15, 1.0],
-        ].map(p => new THREE.Vector3(...p));
-      const color = pathColor(path, index),
+        color = pathColor(path, index),
         ghost = new THREE.LineLoop(
-          new THREE.BufferGeometry().setFromPoints(points),
+          new THREE.BufferGeometry().setFromPoints(boxPoints),
           material(
             `outline ${index} ${color}`,
             () =>
@@ -340,12 +409,27 @@ export class RaceRenderer {
     });
   }
   project(x, y, z) {
-    return new THREE.Vector3(x, y, z).project(this.camera);
+    return _vec3.set(x, y, z).project(this.camera);
+  }
+  placeLabel(label, x, y, z, dx = 0, dy = 0, occupied = null, w = 64, h = 20) {
+    const p = this.project(x, y, z),
+      hidden = p.x < -1.1 || p.x > 1.1 || p.y < -1.1 || p.y > 1.1;
+    label.hidden = hidden;
+    if (hidden) return;
+    const sx = (p.x * 0.5 + 0.5) * this.width + dx;
+    let sy = (-p.y * 0.5 + 0.5) * this.height + dy;
+    if (occupied) {
+      for (let step = 0; step < 3; step++) {
+        const hit = occupied.some(b => sx - w / 2 < b.r && sx + w / 2 > b.l && sy - h < b.b && sy > b.t);
+        if (!hit) break;
+        sy -= 20;
+      }
+      occupied.push({ l: sx - w / 2, r: sx + w / 2, t: sy - h, b: sy });
+    }
+    label.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-100%)`;
   }
   labelAt(label, x, y, z, dx = 0, dy = 0) {
-    const p = this.project(x, y, z);
-    label.style.transform = `translate(${(p.x * 0.5 + 0.5) * this.width + dx}px,${(-p.y * 0.5 + 0.5) * this.height + dy}px) translate(-50%,-100%)`;
-    label.hidden = p.x < -1.1 || p.x > 1.1 || p.y < -1.1 || p.y > 1.1;
+    this.placeLabel(label, x, y, z, dx, dy);
   }
   draw(session, delta) {
     const visual = session.visuals[0],
@@ -390,22 +474,41 @@ export class RaceRenderer {
     this.sun.position.set(this.target.x - 36, 90, this.target.y - 25);
     this.sun.target.position.set(this.target.x, 0, this.target.y);
     this.sun.shadow.needsUpdate = !!a || this.cameraMoving || this.dirty;
-    session.visuals.forEach((s, i) => {
-      const { model, wheels } = this.models[i];
-      model.position.set(s.x * S, 0.035, s.y * S);
-      model.rotation.y = -s.heading;
-      for (const wheel of wheels)
-        wheel.node.quaternion
-          .copy(wheel.base)
-          .multiply(
-            new THREE.Quaternion().setFromAxisAngle(
-              new THREE.Vector3(0, 1, 0),
-              a ? -a.result.racers[i].action.steer * 0.16 : 0
-            )
-          );
-      this.labelAt(this.labels[i], s.x * S, 2.1, s.y * S, 0, -2);
+    const raceTime = (session.turns + (a ? a.progress : 0)) * this.P.TURN,
+      occupied = [];
+    this.predictions.visible = !a && !session.state.finished;
+    this.badges.forEach((badge, i) => {
+      const path = i ? this.second : this.first;
+      if (!path || !this.predictions.visible) {
+        badge.hidden = true;
+        return;
+      }
+      badge.style.color = pathColor(path, i);
+      this.placeLabel(badge, path.state.x * S, 0.3, path.state.y * S, i ? 32 : 15, -8, occupied, 24, 24);
     });
-    this.placeGhost(session);
+    session.visuals.forEach((s, i) => {
+      const { model, wheels, tailLight } = this.models[i];
+      let vx = s.x,
+        vy = s.y;
+      if (s.finished && s.finishTime !== undefined) {
+        const dtAfter = Math.max(0, raceTime - s.finishTime),
+          rollout = Math.min(75, s.v * 0.45) * (1 - Math.exp(-dtAfter * 1.8));
+        vx += Math.cos(s.motion) * rollout;
+        vy += Math.sin(s.motion) * rollout;
+      }
+      model.position.set(vx * S, 0.035, vy * S);
+      model.rotation.y = -s.heading;
+      const steer = a ? a.result.racers[i].action.steer : i === 0 && !s.finished ? session.steer : 0,
+        braking = a ? a.result.racers[i].action.throttle < 0 : i === 0 && !s.finished && session.throttle < 0;
+      _quat.setFromAxisAngle(_axisY, -steer * 0.17);
+      for (const wheel of wheels) wheel.node.quaternion.copy(wheel.base).multiply(_quat);
+      if (tailLight) {
+        tailLight.emissive.set(braking ? '#ff3a28' : '#a81f16');
+        tailLight.emissiveIntensity = braking ? 2.4 : 0.25;
+      }
+      this.placeLabel(this.labels[i], vx * S, 2.1, vy * S, 0, -2, occupied, 66, 20);
+    });
+    this.placeGhost(session, occupied);
     this.marker.position.set(visual.x * S, 0.1, visual.y * S);
     this.marker.material.opacity = session.overview ? 0.95 : 0.55;
     // The next gate wraps every lap; there is none after the finish.
@@ -415,32 +518,34 @@ export class RaceRenderer {
       this.gateGroup.position.set(gate.x * S, 0, gate.y * S);
       this.gateGroup.rotation.y = -gate.angle;
     }
-    this.predictions.visible = !a && !session.state.finished;
-    this.badges.forEach((badge, i) => {
-      const path = i ? this.second : this.first;
-      if (!path || !this.predictions.visible) {
-        badge.hidden = true;
-        return;
+    this.effects.update(delta, session.visuals, !!a, a ? a.result.racers.map(r => r.action) : null);
+    if (!this.contextLost) {
+      this.renderer.info.reset();
+      const start = performance.now();
+      this.composer.render(delta);
+      this.renderMilliseconds = performance.now() - start;
+      this.frames++;
+      this.dirty = false;
+      // Sustained slow renders lower only render resolution, never simulation time.
+      if (a && this.renderMilliseconds > 24) {
+        this.slowFrames++;
+        this.fastFrames = 0;
+      } else {
+        this.slowFrames = Math.max(0, this.slowFrames - 2);
+        if (a && this.renderMilliseconds < 10 && this.pixelRatio < this.maxPixelRatio) this.fastFrames++;
+        else this.fastFrames = 0;
       }
-      badge.style.color = pathColor(path, i);
-      this.labelAt(badge, path.state.x * S, 0.3, path.state.y * S, i ? 32 : 15, -8);
-    });
-    this.effects.update(delta, session.visuals, !!a);
-    this.renderer.info.reset();
-    const start = performance.now();
-    this.composer.render(delta);
-    this.renderMilliseconds = performance.now() - start;
-    this.frames++;
-    this.dirty = false;
-    // Sustained missed frames lower only the render resolution, never simulation
-    // time or turn duration. Keep AO and the full 3D scene on every device.
-    if (a && delta > 0.028) this.slowFrames++;
-    else this.slowFrames = Math.max(0, this.slowFrames - 2);
-    if (this.slowFrames >= 24 && this.pixelRatio > 0.65) {
-      this.pixelRatio = Math.max(0.65, this.pixelRatio * 0.8);
-      this.renderer.setPixelRatio(this.pixelRatio);
-      this.resize();
-      this.slowFrames = 0;
+      if (this.slowFrames >= 24 && this.pixelRatio > 0.65) {
+        this.pixelRatio = Math.max(0.65, this.pixelRatio * 0.8);
+        this.renderer.setPixelRatio(this.pixelRatio);
+        this.resize();
+        this.slowFrames = 0;
+      } else if (this.fastFrames >= 90 && this.pixelRatio < this.maxPixelRatio) {
+        this.pixelRatio = Math.min(this.maxPixelRatio, this.pixelRatio / 0.8);
+        this.renderer.setPixelRatio(this.pixelRatio);
+        this.resize();
+        this.fastFrames = 0;
+      }
     }
     return { aim, playerScreenX: (this.project(visual.x * S, 0, visual.y * S).x * 0.5 + 0.5) * this.width };
   }

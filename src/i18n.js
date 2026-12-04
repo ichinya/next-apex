@@ -67,6 +67,9 @@
       },
       'finish.again': 'Повторить гонку ↗',
       'finish.menu': 'Выбрать трассу ↗',
+      'finish.standingsLabel': 'Итоги заезда',
+      'finish.benchmark': 'Ориентир ботов: ≈{n} за круг.',
+      'finish.unfinished': '{pct}%',
       'phase.boot': 'ПОДГОТОВКА',
       'phase.finished': 'ЗАЕЗД ЗАВЕРШЁН',
       'phase.moving': 'ВЫПОЛНЕНИЕ ХОДА',
@@ -207,7 +210,7 @@
         'Три бота выбирают газ и руль по тем же правилам. Ты стартуешь третьим, во втором ряду. Все четыре машины едут одновременно после «Конца хода». Место определяется по пройденным створам и порядку пересечения финиша. <b>Призрак</b> — полупрозрачный повтор твоего лучшего заезда; число рядом с рекордом показывает, на сколько ходов ты отстаёшь (+) или опережаешь (−). <b>Сложность ботов, число кругов, длина хода и призрак</b> выбираются в главном меню.',
       'help.p4':
         'Трава замедляет машину и снижает сцепление. <b>Отбойники</b> не дают вылететь с трассы, но удар и скольжение вдоль них стоят скорости. Проезжай контрольные створы по порядку, следуя стрелкам трассы.',
-      'help.keys': '↑ ↓ газ / тормоз · ← → руль<br />Пробел — ход · M — обзор · R — заново',
+      'help.keys': '↑ ↓ / W S газ и тормоз · ← → / A D руль<br />Пробел — ход · M — обзор · R — заново',
       'help.go': 'Поехали ↗',
       'racer.player': 'Ты',
       'racer.ember': 'Искра',
@@ -276,6 +279,9 @@
       'finish.played': { one: '{n} turn played.', other: '{n} turns played.' },
       'finish.again': 'Race again ↗',
       'finish.menu': 'Choose a track ↗',
+      'finish.standingsLabel': 'Race standings',
+      'finish.benchmark': 'Bot average: ≈{n} per lap.',
+      'finish.unfinished': '{pct}%',
       'phase.boot': 'GETTING READY',
       'phase.finished': 'RACE FINISHED',
       'phase.moving': 'TURN IN PROGRESS',
@@ -406,7 +412,8 @@
         'Three bots choose throttle and steering by the same rules. You start third, on the second row. All four cars move together after “End turn”. Positions are decided by the checkpoints passed and the order of crossing the finish line. <b>The ghost</b> is a see-through replay of your best run; the number next to your record shows how many turns you are behind (+) or ahead (−). <b>Bot difficulty, laps, turn length and the ghost</b> are set in the main menu.',
       'help.p4':
         'Grass slows the car and reduces grip. <b>Guardrails</b> keep you on the course, but hitting or scraping them costs speed. Pass the checkpoints in order, following the arrows on the track.',
-      'help.keys': '↑ ↓ throttle / brake · ← → steering<br />Space — end turn · M — overview · R — restart',
+      'help.keys':
+        '↑ ↓ / W S throttle / brake · ← → / A D steering<br />Space — end turn · M — overview · R — restart',
       'help.go': 'Let’s race ↗',
       'racer.player': 'You',
       'racer.ember': 'Spark',

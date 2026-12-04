@@ -11,6 +11,33 @@
     const second = first.state.finished ? null : P.simulate(first.state, 0, 0);
     return { first, second };
   }
+  function rivalCoasts(racers, awareness = R.BOT_TUNING.AWARENESS) {
+    const player = racers[0]?.state;
+    if (!player || player.finished) return [];
+    return racers
+      .slice(1)
+      .filter(r => !r.state.finished && Math.hypot(r.state.x - player.x, r.state.y - player.y) < awareness)
+      .map(r => ({
+        id: r.id,
+        color: r.color,
+        ...P.simulate(r.state, 0, 0),
+      }));
+  }
+  function finishSummary(racers, maxExtraTurns = 45) {
+    let sim = racers.map(r => ({ ...r, state: { ...r.state } }));
+    for (let t = 0; t < maxExtraTurns && !sim.every(r => r.state.finished); t++)
+      sim = R.simulate(sim, { throttle: 0, steer: 0 }).racers;
+    return R.standings(sim).map((r, index) => ({
+      id: r.id,
+      color: r.color,
+      place: index + 1,
+      finished: r.state.finished,
+      exactTurns: r.state.finished
+        ? Math.round(((r.state.finishTime ?? r.state.elapsed) / P.TURN) * 10) / 10
+        : null,
+      completion: Math.max(0, Math.min(99, Math.floor(R.completion(r.state) * 100))),
+    }));
+  }
   function cameraTarget(state, first, second, racers, width, height, overview = false) {
     if (overview) {
       const b = P.bounds;
@@ -68,6 +95,7 @@
     if (path.wallHits) events.push({ kind: 'wall', loss: kmh(path.wallLoss || 0) });
     if (path.samples.some(s => s.offroad && !s.wall && s.v > 1)) events.push({ kind: 'grass' });
     if (!events.length) events.push({ kind: 'clean', finished: !!player.state.finished, position });
+    else if (player.state.finished) events.push({ kind: 'finish', finished: true, position });
     const from = kmh(old.state.v),
       to = kmh(player.state.v),
       delta = to - from;
@@ -103,7 +131,7 @@
   function speedText(review) {
     return I18n.t('review.speed', { from: review.from, to: review.to });
   }
-  const api = { predict, cameraTarget, review, eventText, speedText };
+  const api = { predict, rivalCoasts, finishSummary, cameraTarget, review, eventText, speedText };
   root.RacePlanning = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -232,9 +232,13 @@
         before = (prev.x - gate.x) * tx + (prev.y - gate.y) * ty,
         after = (s.x - gate.x) * tx + (s.y - gate.y) * ty,
         cross = Math.abs((s.x - gate.x) * -ty + (s.y - gate.y) * tx);
-      if (before <= 0 && after > 0 && cross < WIDTH * TUNING.GATE_REACH) {
+      const gateReach = Math.max(WIDTH * TUNING.GATE_REACH, WIDTH / 2 + TUNING.RAIL_GAP);
+      if (before <= 0 && after > 0 && cross < gateReach) {
         s.nextGate++;
-        if (s.nextGate >= total) s.finished = true;
+        if (s.nextGate >= total) {
+          s.finished = true;
+          s.finishRatio = after > before ? Math.max(0, Math.min(1, -before / (after - before))) : 1;
+        }
       }
     }
     s.lap = Math.min(laps, Math.floor(s.nextGate / gates.length) + 1);
@@ -279,8 +283,13 @@
       nose = hx * nx + hy * ny;
     if (nose > 0) {
       const tx = hx - nose * nx,
-        ty = hy - nose * ny;
-      s.heading += angleDiff(Math.hypot(tx, ty) > 1e-9 ? Math.atan2(ty, tx) : s.motion, s.heading);
+        ty = hy - nose * ny,
+        dot = Math.cos(near.angle) * -ny + Math.sin(near.angle) * nx,
+        tangent = Math.atan2(dot >= 0 ? nx : -nx, dot >= 0 ? -ny : ny);
+      s.heading += angleDiff(
+        Math.hypot(tx, ty) > 1e-9 ? Math.atan2(ty, tx) : along > 1e-9 ? s.motion : tangent,
+        s.heading
+      );
     }
     s.v = speed;
     return Math.max(0, loss);

@@ -60,6 +60,8 @@
         start: clock(),
         duration: P.TURN * 1000,
         continuation: result.paths[0].state.finished ? null : P.simulate(result.paths[0].state, 0, 0),
+        sampleIndex: 0,
+        events: null,
       };
       return true;
     }
@@ -68,18 +70,40 @@
       const a = this.animation,
         t = Math.min(1, Math.max(0, (now - a.start) / a.duration));
       a.progress = t;
-      this.visuals = a.result.paths.map(path => {
+      const prevIndex = a.sampleIndex ?? 0;
+      let maxIndex = prevIndex;
+      a.events = a.result.paths.map(path => {
+        const f = t * (path.samples.length - 1),
+          end = t >= 1 ? path.samples.length - 1 : Math.min(path.samples.length - 1, Math.floor(f));
+        maxIndex = Math.max(maxIndex, end);
+        let contact = false,
+          wall = false,
+          offroad = false;
+        for (let k = Math.min(prevIndex + 1, end); k <= end; k++) {
+          const sample = path.samples[k];
+          if (sample.contact) contact = true;
+          if (sample.wall) wall = true;
+          if (sample.offroad) offroad = true;
+        }
+        return { contact, wall, offroad };
+      });
+      a.sampleIndex = maxIndex;
+      this.visuals = a.result.paths.map((path, index) => {
         const f = t * (path.samples.length - 1),
           i = Math.min(path.samples.length - 2, Math.floor(f)),
           u = f - i,
           p = path.samples[i],
-          q = path.samples[i + 1];
+          q = path.samples[i + 1],
+          ev = a.events[index];
         return {
           ...p,
           x: p.x + (q.x - p.x) * u,
           y: p.y + (q.y - p.y) * u,
           v: p.v + (q.v - p.v) * u,
           heading: p.heading + P.angleDiff(q.heading, p.heading) * u,
+          contact: p.contact || ev.contact,
+          wall: p.wall || ev.wall,
+          offroad: p.offroad || ev.offroad,
         };
       });
       if (t < 1) return false;

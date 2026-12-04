@@ -15,6 +15,8 @@ import {
   Bezier,
 } from 'three.quarks';
 
+const MAX_SKIDS = 480;
+
 function particleTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -104,8 +106,44 @@ export class RaceEffects {
     });
     scene.add(this.sparks.emitter);
     this.batch.addSystem(this.sparks);
+    const skidGeo = new THREE.PlaneGeometry(0.46, 0.22);
+    skidGeo.rotateX(-Math.PI / 2);
+    this.skids = new THREE.InstancedMesh(
+      skidGeo,
+      new THREE.MeshBasicMaterial({
+        color: '#14191b',
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+      MAX_SKIDS
+    );
+    this.skids.count = 0;
+    this.skids.frustumCulled = false;
+    this.skidCursor = 0;
+    this.skidScratch = new THREE.Object3D();
+    this.lastSkidPos = Array.from({ length: count }, () => ({ x: Infinity, z: Infinity }));
+    scene.add(this.skids);
   }
-  update(delta, states, moving) {
+  reset() {
+    this.skids.count = 0;
+    this.skidCursor = 0;
+    this.skids.instanceMatrix.needsUpdate = true;
+    for (const p of this.lastSkidPos) p.x = p.z = Infinity;
+  }
+  addSkid(x, z, angle) {
+    const o = this.skidScratch;
+    o.position.set(x, 0.041, z);
+    o.rotation.set(0, -angle, 0);
+    o.updateMatrix();
+    this.skids.setMatrixAt(this.skidCursor, o.matrix);
+    this.skidCursor = (this.skidCursor + 1) % MAX_SKIDS;
+    if (this.skids.count < MAX_SKIDS) this.skids.count++;
+    this.skids.instanceMatrix.needsUpdate = true;
+  }
+  update(delta, states, moving, actions = null) {
     let collision = null;
     states.forEach((s, i) => {
       const { rate, system } = this.dust[i];
@@ -116,6 +154,25 @@ export class RaceEffects {
         0.25,
         s.y * 0.1 - Math.sin(s.heading) * 1.7
       );
+      if (moving && !s.offroad && !s.finished && s.v > 38) {
+        const slip = Math.abs(Math.atan2(Math.sin(s.heading - s.motion), Math.cos(s.heading - s.motion)));
+        const braking = (actions?.[i]?.throttle ?? 0) <= -2;
+        if (braking || slip > 0.14) {
+          const rx = s.x * 0.1 - Math.cos(s.heading) * 1.25,
+            rz = s.y * 0.1 - Math.sin(s.heading) * 1.25,
+            last = this.lastSkidPos[i];
+          if (Math.hypot(rx - last.x, rz - last.z) >= 0.36) {
+            last.x = rx;
+            last.z = rz;
+            const nx = -Math.sin(s.heading) * 0.72,
+              nz = Math.cos(s.heading) * 0.72;
+            this.addSkid(rx + nx, rz + nz, s.motion);
+            this.addSkid(rx - nx, rz - nz, s.motion);
+          }
+        }
+      } else {
+        this.lastSkidPos[i].x = this.lastSkidPos[i].z = Infinity;
+      }
       // Sparks for car-to-car contact and guardrail scrapes; the player's car wins.
       if (moving && (s.contact || s.wall) && (!collision || i === 0)) collision = s;
     });
@@ -139,6 +196,9 @@ export class RaceEffects {
       system.material.dispose();
       system.dispose();
     }
+    this.skids.geometry.dispose();
+    this.skids.material.dispose();
+    this.skids.dispose();
     this.texture.dispose();
   }
 }

@@ -177,15 +177,23 @@
   function standings(racers) {
     return [...racers].sort((a, b) => {
       if (a.state.finished !== b.state.finished) return a.state.finished ? -1 : 1;
-      if (a.state.finished)
-        return (a.state.finishTime ?? a.state.elapsed) - (b.state.finishTime ?? b.state.elapsed);
+      if (a.state.finished) {
+        const dt = (a.state.finishTime ?? a.state.elapsed) - (b.state.finishTime ?? b.state.elapsed);
+        if (dt !== 0) return dt;
+        return (a.state.finishRatio ?? 1) - (b.state.finishRatio ?? 1);
+      }
       return progress(b.state) - progress(a.state);
     });
   }
   // Cost of one candidate turn (lower is better): sim is P.simulate() from state,
   // others the coasting paths of nearby rivals.
   function evaluate(racer, state, sim, others = [], B = BOT_TUNING) {
-    const start = P.nearest(state.x, state.y),
+    // Normalize turn-length-proportional rewards and path samples to the
+    // standard turn so longer turns keep the same speed/safety balance and
+    // do not drop cleanly below STALL_SPEED to game the 2-ply lookahead.
+    const scale = P.TURN > P.TUNING.TURN + 1e-9 ? P.TURN / P.TUNING.TURN : 1,
+      stalling = state.v < B.STALL_SPEED || (scale > 1 && !sim.wallHits),
+      start = P.nearest(state.x, state.y),
       end = P.nearest(sim.state.x, sim.state.y);
     let advance = end.s - start.s;
     if (advance < -P.length / 2) advance += P.length;
@@ -214,17 +222,19 @@
       Math.abs(lateral - (racer.lane || 0)) * B.LANE +
       Math.abs(P.angleDiff(sim.state.motion, end.angle)) * B.HEADING +
       Math.max(0, sim.state.v - safe) * B.OVERSPEED +
-      (state.v < B.STALL_SPEED ? Math.max(0, B.STALL_SPEED - sim.state.v) * B.STALL : 0) -
-      advance * B.ADVANCE;
+      (stalling ? Math.max(0, B.STALL_SPEED - sim.state.v) * B.STALL : 0) -
+      (advance / scale) * B.ADVANCE;
+    let pathPenalty = 0;
     for (let i = B.SAMPLE_EVERY; i < sim.samples.length; i += B.SAMPLE_EVERY) {
       const s = sim.samples[i];
-      cost += Math.max(0, P.nearest(s.x, s.y).distance - B.SHOULDER) * B.OFFROAD;
+      pathPenalty += Math.max(0, P.nearest(s.x, s.y).distance - B.SHOULDER) * B.OFFROAD;
       for (const path of others) {
         const q = path[i];
-        cost += Math.max(0, B.CLEARANCE - Math.hypot(s.x - q.x, s.y - q.y)) * B.TRAFFIC;
+        pathPenalty += Math.max(0, B.CLEARANCE - Math.hypot(s.x - q.x, s.y - q.y)) * B.TRAFFIC;
       }
     }
-    cost -= Math.max(0, sim.state.nextGate - state.nextGate) * B.GATE;
+    cost += pathPenalty / scale;
+    cost -= (Math.max(0, sim.state.nextGate - state.nextGate) / scale) * B.GATE;
     if (sim.wallHits) cost += B.WALL + sim.wallLoss * B.WALL_LOSS;
     return cost;
   }
@@ -249,22 +259,20 @@
         candidates.push({ throttle, steer, sim, cost: evaluate(racer, state, sim, others, B) });
       }
     let best = candidates.reduce((a, b) => (b.cost < a.cost ? b : a));
-    if (P.TURN > P.TUNING.TURN + 1e-9) {
-      // The earliest finish wins outright; otherwise look one turn further.
-      const finishing = candidates.filter(c => c.sim.state.finished);
-      if (finishing.length)
-        best = finishing.reduce((a, b) => (b.sim.state.elapsed < a.sim.state.elapsed ? b : a));
-      else {
-        best = null;
-        for (const c of [...candidates].sort((a, b) => a.cost - b.cost).slice(0, B.PLAN_AHEAD)) {
-          let next = Infinity;
-          for (const f of B.FOLLOW_UP)
-            next = Math.min(
-              next,
-              evaluate(racer, c.sim.state, P.simulate(c.sim.state, f.throttle, f.steer), [], B)
-            );
-          if (!best || c.cost + next < best.total) best = { ...c, total: c.cost + next };
-        }
+    // The earliest finish wins outright; on longer turns otherwise look one turn further.
+    const finishing = candidates.filter(c => c.sim.state.finished);
+    if (finishing.length)
+      best = finishing.reduce((a, b) => (b.sim.state.elapsed < a.sim.state.elapsed ? b : a));
+    else if (P.TURN > P.TUNING.TURN + 1e-9) {
+      best = null;
+      for (const c of [...candidates].sort((a, b) => a.cost - b.cost).slice(0, B.PLAN_AHEAD)) {
+        let next = Infinity;
+        for (const f of B.FOLLOW_UP)
+          next = Math.min(
+            next,
+            evaluate(racer, c.sim.state, P.simulate(c.sim.state, f.throttle, f.steer), [], B)
+          );
+        if (!best || c.cost + next < best.total) best = { ...c, total: c.cost + next };
       }
     }
     return { throttle: best.throttle, steer: best.steer };
