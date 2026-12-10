@@ -121,7 +121,9 @@ bots; it takes several minutes and uses a worker thread per course and turn leng
 - `src/scenery.mjs`: road, guardrails, forest and the car models.
 - `src/kerbs.mjs`: kerb geometry along the bends.
 - `src/effects.mjs`: dust and spark particles (three.quarks).
-- `src/sound.mjs`: sound cues (ZzFX).
+- `src/sound.mjs`: engine, surface and interface sounds (ZzFX). Music plays during
+  the race and can be switched off separately in Settings. The original loop,
+  `assets/audio/coasting.mp3`, can be regenerated with `node tools/score.cjs` and ffmpeg.
 - `src/style.css`, `src/menu.css`: race and menu styles.
 - `tests/*.cjs`: node unit tests; `tests/e2e/`: Playwright browser tests.
 - `tools/fastest-line.cjs`, `tools/drivers.cjs`, `tools/estimates.cjs`: the fastest-line

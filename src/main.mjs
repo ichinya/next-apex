@@ -117,9 +117,10 @@ const session = new globalThis.RaceSession({
     laps: settings.laps,
     turn: settings.turn,
   }),
-  sound = new RaceSound();
+  sound = new RaceSound($('race-music'));
 try {
   sound.enabled = localStorage.getItem('apex-sound-enabled') !== 'false';
+  sound.musicEnabled = localStorage.getItem('apex-music-enabled') !== 'false';
 } catch {}
 // The ghost of the record for the current course and laps (null without one) and the menu switch.
 let ghost = null,
@@ -279,7 +280,7 @@ function commit() {
   sound.unlock();
   if (!session.commit(() => performance.now())) return;
   contactPlayed = wallPlayed = grassPlayed = false;
-  sound.play('turn', session.state.v);
+  sound.play('turn', session.state.v, session.throttle);
   update();
 }
 // Place, the exact finish in turns (e.g. 38,7) and whether it is a new record.
@@ -325,6 +326,7 @@ function finishTurn() {
     }
     renderFinish();
     $('finish').hidden = false;
+    syncRaceMusic();
     sound.play('finish');
     tween(
       $('finish'),
@@ -357,6 +359,7 @@ function reset(options = {}) {
   if (!ready || !session.reset(options)) return;
   loadGhost();
   sound.stop();
+  syncRaceMusic();
   gsap.killTweensOf($('finish'));
   $('finish').hidden = true;
   $('finish-standings').hidden = true;
@@ -710,8 +713,14 @@ function startFromMenu(restart = false) {
   view.invalidate();
   update();
   sound.unlock();
+  syncRaceMusic();
   sound.play('select');
   (session.animation ? $('menu-toggle') : $('commit')).focus({ preventScroll: true });
+}
+function syncRaceMusic() {
+  sound.setMusicPlaying(
+    raceStarted && !menuOpen && !session.state.finished && !$('help-dialog').open && !document.hidden
+  );
 }
 function updateSound() {
   const action = t(sound.enabled ? 'sound.turnOff' : 'sound.turnOn');
@@ -720,6 +729,10 @@ function updateSound() {
   $('sound').setAttribute('aria-label', action);
   $('menu-sound').setAttribute('aria-pressed', sound.enabled);
   $('menu-sound-state').textContent = t(sound.enabled ? 'menu.soundOn' : 'menu.soundOff');
+  $('menu-music').disabled = !sound.enabled;
+  const musicOn = sound.enabled && sound.musicEnabled;
+  $('menu-music').setAttribute('aria-pressed', musicOn);
+  $('menu-music-state').textContent = t(musicOn ? 'menu.soundOn' : 'menu.soundOff');
 }
 function updateGhost() {
   $('menu-ghost').setAttribute('aria-pressed', ghostEnabled);
@@ -745,7 +758,8 @@ function toggleSound() {
     localStorage.setItem('apex-sound-enabled', String(sound.enabled));
   } catch {}
   updateSound();
-  if (sound.enabled) setTimeout(() => sound.play('select'), 30);
+  syncRaceMusic();
+  if (sound.enabled) sound.play('select');
 }
 function updateSurface(offroad = surfaceOffroad) {
   surfaceOffroad = offroad;
@@ -811,6 +825,14 @@ $('sound').onclick = event => {
   if (event.detail > 0) event.currentTarget.blur();
 };
 $('menu-sound').onclick = toggleSound;
+$('menu-music').onclick = () => {
+  sound.musicEnabled = !sound.musicEnabled;
+  try {
+    localStorage.setItem('apex-music-enabled', String(sound.musicEnabled));
+  } catch {}
+  updateSound();
+  syncRaceMusic();
+};
 $('menu-ghost').onclick = toggleGhost;
 $('menu-toggle').onclick = openMenu;
 $('menu-start').onclick = () => startFromMenu();
@@ -840,6 +862,7 @@ menu.addEventListener('keydown', event => {
 $('help').onclick = $('menu-help').onclick = () => {
   helpPausedAt = performance.now();
   $('help-dialog').showModal();
+  sound.stop();
 };
 $('close-help').onclick = () => $('help-dialog').close();
 $('help-dialog').addEventListener('close', () => {
@@ -848,6 +871,11 @@ $('help-dialog').addEventListener('close', () => {
     if (session.animation) session.animation.start += now - helpPausedAt;
     lastRendered = now;
   }
+  syncRaceMusic();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) sound.stop();
+  else syncRaceMusic();
 });
 $('lets-race').onclick = () => {
   $('help-dialog').close();

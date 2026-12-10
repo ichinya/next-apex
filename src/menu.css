@@ -361,10 +361,11 @@ body.menu-active {
 }
 .menu-preferences {
   display: flex;
+  flex-wrap: wrap;
   gap: 9px;
 }
 .menu-preferences .menu-sound {
-  flex: 1;
+  flex: 1 0 auto;
 }
 .menu-sound {
   min-width: 112px;

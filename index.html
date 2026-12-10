@@ -10,6 +10,7 @@
   </head>
   <!-- Static text is the English fallback; src/i18n.js fills every data-i18n* node on load and on switch. -->
   <body class="menu-active">
+    <audio id="race-music" src="./assets/audio/coasting.mp3" preload="none" loop></audio>
     <header class="topbar" id="game-header" inert>
       <div class="brand">
         <span class="brand-icon" aria-hidden="true">A<span>↗</span></span>
@@ -365,6 +366,16 @@
                   aria-pressed="true"
                 >
                   <span data-i18n="menu.sound">Sound</span><strong id="menu-sound-state">ON</strong>
+                </button>
+                <button
+                  type="button"
+                  id="menu-music"
+                  class="menu-secondary menu-sound"
+                  aria-label="Music"
+                  data-i18n-attr="aria-label:menu.music"
+                  aria-pressed="true"
+                >
+                  <span data-i18n="menu.music">Music</span><strong id="menu-music-state">ON</strong>
                 </button>
                 <div
                   id="menu-language"
